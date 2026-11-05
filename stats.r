@@ -69,7 +69,7 @@ pairs <- focus %>%
     group = unname(groups[driverRef])
   )
 
-# ---- 3. Summaries ----
+# 3. Summaries
 summary_by_driver <- pairs %>%
   group_by(group, surname) %>%
   summarise(
