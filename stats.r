@@ -113,3 +113,4 @@ stroll_by_teammate <- stroll %>%
             wins = sum(beat, na.rm = TRUE), rate = mean(beat, na.rm = TRUE)) %>%
   arrange(first_year)
 print(stroll_by_teammate)
+
