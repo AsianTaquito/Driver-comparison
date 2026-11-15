@@ -1,9 +1,9 @@
 # How Bad Is Lance Stroll?
 # Compares Stroll's results against his teammates with those of two groups of
 # historically weak F1 drivers (1990 - latest race in the data).
-#   1. Load and clean the data      4. Check the Binomial model
-#   2. Comparison groups            5. Simulation
-#   3. Explore (tables, figures)    6. Inference
+#   1. Load and clean the data     
+#   2. Comparison groups            
+#   3. Explore (tables, figures)    
 library(readr)
 library(dplyr)
 library(tidyr)
@@ -57,8 +57,7 @@ status_map <- status %>%
     status %in% single_car                                  ~ "incident_single",
     status %in% multi_car                                   ~ "incident_multi",
     # everything else is a DNF that was not a crash: mechanical failures, but
-    # also Did not qualify / Did not prequalify / 107% Rule / Disqualified /
-    # Excluded, which are treated as performance failures
+    # also Did not qualify / Did not prequalify / 107% Rule / Disqualified / Excluded, which are treated as performance failures
     TRUE                                                    ~ "dnf_other"
   ))
 
@@ -67,39 +66,32 @@ entries <- results %>%
   left_join(status_map, by = "statusId") %>%
   left_join(transmute(drivers, driverId, driverRef, driver = paste(forename, surname)),
             by = "driverId") %>%
-  # Non-starts cannot be found from the status string: the data has no
-  # "Did not start" status. A driver who did not take the start is marked
-  # positionText == "W" (always 0 laps) and keeps the *reason* as his status
-  # ("Withdrew", but also "Gearbox", "Injury", ...). The few "Withdrew" rows
-  # that are not "W" are cars retired during the race, so they stay valid (DNF).
   mutate(class = if_else(positionText == "W", "non_start", class))
 
 stopifnot(!anyNA(entries$class), !anyNA(entries$driverRef))
 
-cat("\n==== Status mapping (statuses that occur in the timeframe) ====\n")
+cat("\n Status mapping (statuses that occur in the timeframe) \n")
 entries %>%
   group_by(status, class_if_started = status_map$class[match(statusId, status_map$statusId)]) %>%
   summarise(entries = n(), of_which_non_starts = sum(class == "non_start"), .groups = "drop") %>%
   arrange(class_if_started, desc(entries)) %>%
   print(n = Inf)
 
-# ---- Valid entries ----------------------------------------------------------
+# Valid entries 
 valid <- entries %>%
   filter(class != "non_start") %>%
   mutate(
     dnf      = as.integer(class != "finished"),
     incident = as.integer(class %in% c("incident_single", "incident_multi"))
   ) %>%
-  # team size is counted on valid entries: a teammate who did not start is not
-  # someone you can be compared against
+  # team size is counted on valid entries: a teammate who did not start is not someone you can be compared against
   group_by(raceId, constructorId) %>%
   mutate(team_cars = n()) %>%
   ungroup() %>%
   select(raceId, year, round, race, date, constructorId, driverId, driverRef, driver,
          grid, positionOrder, status, class, dnf, incident, team_cars)
 
-# ---- Teammate pairs ---------------------------------------------------------
-# Same table again, renamed, so each entry can be matched to its teammate.
+# Teammate pairs- same table again, renamed, so each entry can be matched to its teammate.
 teammate <- valid %>%
   filter(team_cars == 2) %>%
   select(raceId, constructorId, tm_driverId = driverId, tm_driver = driver,
@@ -109,8 +101,7 @@ teammate <- valid %>%
 # grid == 0 means no grid slot (pit-lane start, or did not qualify): rank it last
 grid_slot <- function(grid) if_else(grid == 0, Inf, grid)
 
-# One row per valid entry. Entries without exactly one teammate are kept with
-# empty teammate columns: they count for DNF / incident rates, not for H2H.
+# Entries without exactly one teammate are kept with empty teammate columns: they count for DNF / incident rates, not for H2H.
 all_pairs <- valid %>%
   left_join(teammate, by = c("raceId", "constructorId"), relationship = "many-to-many") %>%
   filter(is.na(tm_driverId) | tm_driverId != driverId) %>%
@@ -121,8 +112,6 @@ all_pairs <- valid %>%
     # DNQs last, so a retirement is (deliberately) a loss.
     beat          = as.integer(positionOrder < tm_positionOrder),
     gap           = positionOrder - tm_positionOrder,              # positive = behind
-    # Selection metric. NA when either grid position is missing; a tie
-    # (both without a grid slot) counts as "not ahead" for both drivers.
     grid_ahead    = as.integer(grid_slot(grid) < grid_slot(tm_grid))
   )
 
@@ -132,10 +121,7 @@ stopifnot(
   sum(all_pairs$beat, na.rm = TRUE) * 2 == sum(all_pairs$paired)
 )
 
-# ==== 2. Comparison groups ===================================================
-# Championship position = standings after the last round that has standings.
-# For a season still in progress this is the provisional table, so the top-5
-# rule can still change until that season ends.
+# 2. Comparison groups
 season_final <- races %>%
   group_by(year) %>%
   mutate(scheduled_rounds = max(round)) %>%
@@ -157,8 +143,7 @@ career_wins <- results %>%
   group_by(driverId) %>%
   summarise(career_wins = sum(positionOrder == 1))
 
-# A "full season" = a valid entry in every race of that season (for a season
-# still in progress: every race run so far).
+# A "full season" = a valid entry in every race of that season
 full_seasons <- valid %>%
   count(driverId, year, name = "entered") %>%
   left_join(count(races_in, year, name = "season_races"), by = "year") %>%
@@ -188,9 +173,7 @@ eligible <- metrics %>%
     is.na(best_wdc) | best_wdc > 5   # NA = never appeared in a standings table
   )
 
-# Step 1 - the rules decide who *qualifies* for each group (assigned in this
-# order, so nobody is in both). The selection metric is the grid H2H rate, not
-# the race H2H rate we test later, so drivers are not picked on the outcome.
+
 bad_cutoff <- quantile(eligible$grid_h2h_rate, 0.15)
 
 group_bad  <- "Historically bad"
@@ -203,8 +186,7 @@ qualified <- eligible %>%
   )) %>%
   filter(!is.na(group))
 
-# Step 2 - five drivers per group, chosen by hand from the qualified drivers.
-# The check makes sure a pick can never fall outside the rule-based list.
+
 picked_bad  <- c("mazepin", "sargeant", "latifi", "piquet_jr", "zonta")
 picked_long <- c("kevin_magnussen", "tsunoda", "ericsson", "kvyat", "zhou")
 stopifnot(
@@ -219,14 +201,14 @@ comparison_groups <- qualified %>%
          paired_entries, full_seasons, grid_h2h_n, grid_h2h_wins, grid_h2h_rate,
          career_wins, best_wdc)
 
-cat("\n==== Comparison groups ====\nEligible comparison drivers:", nrow(eligible),
+cat("\n Comparison groups \nEligible comparison drivers:", nrow(eligible),
     "\nBottom-15% cutoff for grid H2H rate:", round(bad_cutoff, 4),
     "\nQualified drivers (selected = used in the analysis):\n")
 print(comparison_groups, n = Inf, width = Inf)
 cat("\nStroll on the same metrics (not part of any group):\n")
 print(filter(metrics, driverRef == stroll_ref), width = Inf)
 
-# ---- Pairs and exclusion counts for Stroll and the selected drivers ---------
+
 group_levels <- c("Stroll", group_bad, group_long)
 focus <- bind_rows(
   tibble(driverRef = stroll_ref, group = "Stroll"),
@@ -262,9 +244,7 @@ stopifnot(with(exclusions, entries == excl_non_start + valid_entries),
 cat("\n==== Exclusions by driver ====\n")
 print(exclusions, n = Inf, width = Inf)
 
-# ==== 3. Explore =============================================================
-# Exact (Clopper-Pearson) interval, written with Beta quantiles so it works on
-# whole columns at once. Same numbers as binom.test()$conf.int.
+# 3. Explore 
 exact_ci <- function(x, n, conf = 0.95) {
   a <- (1 - conf) / 2
   list(lo = qbeta(a, x, n - x + 1), hi = qbeta(1 - a, x + 1, n - x))
@@ -277,10 +257,7 @@ wilson_ci <- function(x, n, conf = 0.95) {
   list(lo = centre - half, hi = centre + half)
 }
 
-# One summary function, used per driver and per group, so both tables are
-# guaranteed to use the same definitions.
-# Driver rates use all his valid entries; teammate rates (tm_*) use the
-# teammates' entries in the same races.
+# One summary function, used per driver and per group, so both tables are guaranteed to use the same definitions.
 summarise_entries <- function(grouped_pairs) {
   grouped_pairs %>%
     summarise(
@@ -330,8 +307,7 @@ summarise_entries <- function(grouped_pairs) {
 
 by_driver <- pairs %>% group_by(group, driverRef, driver) %>% summarise_entries()
 
-# The group rows are POOLED: every race counts once, so long careers weigh
-# more. The driver-level mean weighs every driver equally instead.
+# Every race counts once, so long careers weigh more. The driver-level mean weighs every driver equally instead.
 by_group <- pairs %>%
   group_by(group) %>%
   summarise_entries() %>%
@@ -364,28 +340,28 @@ stroll_by_season <- stroll %>%
          lo = exact_ci(wins, races)$lo,
          hi = exact_ci(wins, races)$hi)
 
-cat("\n==== Head-to-head by driver (primary; sens_ = both cars finished) ====\n")
+cat("\n Head-to-head by driver (primary; sens_ = both cars finished) \n")
 print(select(by_driver, group, driver, entries, h2h_n, h2h_wins, h2h_rate, h2h_lo, h2h_hi,
              sens_n, sens_wins, sens_rate, mean_gap, median_gap, sd_gap), n = Inf, width = Inf)
-cat("\n==== DNF and incident rates by driver (tm_ = his teammates, same races) ====\n")
+cat("\n DNF and incident rates by driver (tm_ = his teammates, same races) \n")
 print(select(by_driver, group, driver, entries, dnf_rate, tm_dnf_rate, other_dnf_rate,
              tm_other_dnf_rate, incident_rate, incident_lo, incident_hi, tm_incident_rate),
       n = Inf, width = Inf)
 print(select(by_driver, group, driver, n_single, single_rate, single_lo, single_hi, tm_single_rate,
              n_multi, multi_rate, multi_lo, multi_hi, tm_multi_rate), n = Inf, width = Inf)
-cat("\n==== By group: pooled rates, plus driver-level (unweighted) means ====\n")
+cat("\n By group: pooled rates, plus driver-level (unweighted) means \n")
 print(select(by_group, group, drivers, entries, h2h_n, h2h_wins, h2h_rate, h2h_rate_driver_mean,
              sens_rate, sens_rate_driver_mean, mean_gap, median_gap, sd_gap), width = Inf)
 print(select(by_group, group, dnf_rate, other_dnf_rate, incident_rate, incident_rate_driver_mean,
              single_rate, multi_rate), width = Inf)
-cat("\n==== Stroll by teammate / by season ====\n")
+cat("\n Stroll by teammate / by season \n")
 print(stroll_by_teammate, width = Inf)
 print(stroll_by_season, width = Inf)
 
 # ---- Figures ----------------------------------------------------------------
-group_colours <- setNames(c("#2a78d6", "#eb6834", "#1baf7a"), group_levels)
-ink   <- "#52514e"
-muted <- "#898781"
+group_colours <- setNames(c("blue", "red", "green"), group_levels)
+ink   <- "black"
+muted <- "grey"
 theme_set(
   theme_minimal(base_size = 12) +
     theme(panel.grid.minor = element_blank(), legend.position = "bottom",
@@ -421,7 +397,6 @@ fig_h2h <- ggplot(fig, aes(h2h_rate, reorder(label, h2h_rate), colour = group)) 
 show_fig(fig_h2h)
 
 # Figure 2: where Stroll sits among the drivers of each group
-# (names alternate above / below the dots so close rates do not overlap)
 fig <- others %>% group_by(group) %>% mutate(above = rank(h2h_rate) %% 2 == 1) %>% ungroup()
 show_fig(
   ggplot(fig, aes(h2h_rate, group, colour = group)) +
