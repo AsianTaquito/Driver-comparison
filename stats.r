@@ -45,8 +45,7 @@ cat("==== Timeframe:", nrow(races_in), "races ====\n")
 print(slice(races_in, c(1, n())))
 
 # Status mapping 
-# Every status string goes into exactly one class. The same mapping is applied
-# to every driver, so nobody gets a custom definition of "DNF".
+# Every status string goes into exactly one class. The same mapping is applied to every driver, so nobody gets a custom definition of "DNF".
 single_car <- c("Accident", "Spun off", "Fatal accident")  # driver went off on his own
 multi_car  <- c("Collision", "Collision damage")           # another car was involved
 
@@ -518,8 +517,7 @@ season_fit <- stroll_by_season %>%
             p_this_few_or_fewer = pbinom(wins, races, p_hat),
             p_this_many_or_more = 1 - pbinom(wins - 1, races, p_hat))
 
-# Observed vs fitted CDF of the season win count. Seasons differ in length, so
-# the fitted CDF is the average of the Binomial(n_season, p_hat) CDFs.
+# Observed vs fitted CDF of the season win count
 cdf <- tibble(wins = 0:(max(stroll_by_season$wins) + 3)) %>%
   rowwise() %>%
   mutate(Observed = mean(stroll_by_season$wins <= wins),
