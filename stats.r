@@ -1,6 +1,5 @@
 # How Bad Is Lance Stroll?
-# Compares Stroll's results against his teammates with those of two groups of
-# historically weak F1 drivers (1990 - latest race in the data).
+# Compares Stroll's results against his teammates with those of two groups of historically weak F1 drivers (1990 - latest race in the data).
 #   1. Load and clean the data     
 #   2. Comparison groups            
 #   3. Explore (tables, figures)    
@@ -9,7 +8,7 @@ library(dplyr)
 library(tidyr)
 library(ggplot2)
 
-options(width = 200)  # wide terminal tables
+options(width = 200)  
 set.seed(2026)
 B <- 10000            # Monte Carlo repetitions
 
@@ -56,8 +55,7 @@ status_map <- status %>%
     status == "Finished" | grepl("^\\+[0-9]+ Laps?$", status) ~ "finished",
     status %in% single_car                                  ~ "incident_single",
     status %in% multi_car                                   ~ "incident_multi",
-    # everything else is a DNF that was not a crash: mechanical failures, but
-    # also Did not qualify / Did not prequalify / 107% Rule / Disqualified / Excluded, which are treated as performance failures
+    # everything else is a DNF that was not a crash
     TRUE                                                    ~ "dnf_other"
   ))
 
@@ -84,24 +82,24 @@ valid <- entries %>%
     dnf      = as.integer(class != "finished"),
     incident = as.integer(class %in% c("incident_single", "incident_multi"))
   ) %>%
-  # team size is counted on valid entries: a teammate who did not start is not someone you can be compared against
+  # team size is counted on valid entries
   group_by(raceId, constructorId) %>%
   mutate(team_cars = n()) %>%
   ungroup() %>%
   select(raceId, year, round, race, date, constructorId, driverId, driverRef, driver,
          grid, positionOrder, status, class, dnf, incident, team_cars)
 
-# Teammate pairs- same table again, renamed, so each entry can be matched to its teammate.
+# Teammate pairs
 teammate <- valid %>%
   filter(team_cars == 2) %>%
   select(raceId, constructorId, tm_driverId = driverId, tm_driver = driver,
          tm_grid = grid, tm_positionOrder = positionOrder,
          tm_class = class, tm_dnf = dnf, tm_incident = incident)
 
-# grid == 0 means no grid slot (pit-lane start, or did not qualify): rank it last
+# grid == 0 means no grid slot: rank it last
 grid_slot <- function(grid) if_else(grid == 0, Inf, grid)
 
-# Entries without exactly one teammate are kept with empty teammate columns: they count for DNF / incident rates, not for H2H.
+# Entries without exactly one teammate are kept with empty teammate columns
 all_pairs <- valid %>%
   left_join(teammate, by = c("raceId", "constructorId"), relationship = "many-to-many") %>%
   filter(is.na(tm_driverId) | tm_driverId != driverId) %>%
@@ -358,7 +356,7 @@ cat("\n Stroll by teammate / by season \n")
 print(stroll_by_teammate, width = Inf)
 print(stroll_by_season, width = Inf)
 
-# ---- Figures ----------------------------------------------------------------
+# Figures 
 group_colours <- setNames(c("blue", "red", "green"), group_levels)
 ink   <- "black"
 muted <- "grey"
@@ -369,10 +367,6 @@ theme_set(
           plot.subtitle = element_text(colour = ink))
 )
 pct <- scales::label_percent(accuracy = 1)
-# Under Rscript, printing a plot would write an Rplots.pdf file, so figures are
-# only drawn when the script is run interactively. Each one opens in its own
-# native window (the VS Code plot pane only refreshes once R is idle, so it
-# would stay blank while waiting) and closes when Enter is pressed.
 show_fig <- function(plot) if (interactive()) {
   if (.Platform$OS.type == "windows") grDevices::windows() else grDevices::x11()
   print(plot)
@@ -479,26 +473,22 @@ show_fig(
          subtitle = "Point = wins/races that season, bar = exact 95% CI, name = main teammate",
          x = NULL, y = "Head-to-head win rate"))
 
-# ==== 4. Is the Binomial model reasonable for Stroll's H2H? ==================
-# Model: each paired race is Bernoulli(p) with the same p, independent of the
-# others, so career wins ~ Binomial(n, p).
+
+# Model ~ Binomial(n, p).
 n_stroll <- nrow(stroll)
 x_stroll <- sum(stroll$beat)
 p_hat    <- x_stroll / n_stroll
 
-# (a) Constant p: does the win rate differ between teammates? Some teammates
-# have only a race or two, so the p-value is simulated rather than taken from
-# the chi-square approximation.
+# Constant p: does the win rate differ between teammates? 
 chi_teammate <- chisq.test(table(stroll$tm_driver, stroll$beat), simulate.p.value = TRUE, B = B)
 
-# (b) Constant p: do the season win rates vary more than Binomial seasons of
-# the same lengths would? (more = overdispersion, i.e. p moves between seasons)
+# Constant p: do the season win rates vary more than Binomial seasons of the same lengths would? 
 obs_season_var <- var(stroll_by_season$rate)
 sim_season_var <- replicate(B, var(rbinom(nrow(stroll_by_season), stroll_by_season$races, p_hat) /
                                      stroll_by_season$races))
 
-# (c) Independence: do losses cluster? Compare the longest losing streak and
-# the number of runs with sequences of n independent Bernoulli(p_hat) races.
+# Independence: do losses cluster? 
+#Compare the longest losing streak and the number of runs with sequences of n independent Bernoulli(p_hat) races.
 longest_losing <- function(b) { r <- rle(b); max(0, r$lengths[r$values == 0]) }
 count_runs     <- function(b) length(rle(b)$lengths)
 sim_races  <- matrix(rbinom(n_stroll * B, 1, p_hat), nrow = n_stroll)
@@ -550,17 +540,14 @@ cat("\n==== Model check: Stroll's wins ~ Binomial(", n_stroll, ", p), p-hat =", 
 print(model_check, width = Inf)
 print(season_fit, width = Inf)
 
-# ==== 5. Simulation ==========================================================
-# Simulation p-value with the +1 correction, so it can never be exactly 0.
+# Simulation 
 sim_p_two_sided <- function(sim, obs) {
   lower <- (sum(sim <= obs) + 1) / (length(sim) + 1)
   upper <- (sum(sim >= obs) + 1) / (length(sim) + 1)
   min(1, 2 * min(lower, upper))
 }
 
-# (a) Benchmark: what would a driver from the group do over a career as long as
-# Stroll's? The Beta is fitted by method of moments to the group drivers' own
-# H2H rates, so it carries the driver-to-driver spread, not just the average.
+# Benchmark: what would a driver from the group do over a career as long as Stroll's? 
 beta_mom <- function(rates) {
   m <- mean(rates)
   k <- m * (1 - m) / var(rates) - 1
@@ -609,12 +596,8 @@ bind_rows(
 cat("(c) Coverage of the 95% CI at n =", n_stroll, ": exact", coverage[["exact"]],
     ", Wilson", coverage[["wilson"]], "\n")
 
-# ==== 6. Inference ===========================================================
-# The tests below were fixed before looking at the results; Holm's adjustment
-# is applied across all of them.
+# Inference
 two_prop <- function(test, x1, n1, x2, n2) {
-  # prop.test() warns when an expected count is below 5. The warning is turned
-  # into a column, so the results table itself says which p-values are rough.
   t <- suppressWarnings(prop.test(c(x1, x2), c(n1, n2)))
   pooled_rate <- (x1 + x2) / (n1 + n2)
   tibble(test, method = "two-proportion test", stroll = x1 / n1, comparison = x2 / n2,
@@ -622,8 +605,7 @@ two_prop <- function(test, x1, n1, x2, n2) {
          small_counts = min(pooled_rate, 1 - pooled_rate) * min(n1, n2) < 5)
 }
 
-# Primary: Stroll's p. H0: p = 0.5 only asks "is he different from an equal
-# teammate?" - it says nothing about "historically bad"; the benchmark tests do.
+
 binom_equal <- binom.test(x_stroll, n_stroll, p = 0.5)
 stroll_ci <- tibble(
   interval = c("Exact (Clopper-Pearson)", "Wilson"),
@@ -641,7 +623,7 @@ tests <- bind_rows(
   transmute(benchmark, test = paste("H2H: Stroll vs", group, "drivers (driver level)"),
             method = "Beta-Binomial simulation", stroll = p_hat,
             comparison = alpha / (alpha + beta), p_raw = p_two_sided),
-  # pooled comparison: secondary, because pooling lets long careers dominate
+  # pooled comparison
   bind_rows(lapply(c(group_bad, group_long), function(g) {
     two_prop(paste("H2H: Stroll vs", g, "(pooled)"),
              x_stroll, n_stroll, pooled(g)$h2h_wins, pooled(g)$h2h_n)
@@ -662,8 +644,7 @@ tests <- bind_rows(
   mutate(p_holm = p.adjust(p_raw, method = "holm"),
          small_counts = coalesce(small_counts, FALSE))
 
-# Accident-proneness at driver level: Stroll's place among each group's drivers
-# (1 = highest incident rate)
+# Accident-proneness at driver level
 incident_rank <- bind_rows(lapply(c(group_bad, group_long), function(g) {
   rates <- c(stroll_row$incident_rate, others$incident_rate[others$group == g])
   tibble(group = g, stroll_rank = rank(-rates)[1], out_of = length(rates))
