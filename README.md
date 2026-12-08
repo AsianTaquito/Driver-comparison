@@ -49,7 +49,9 @@ install.packages("shiny")   # once
 shiny::runApp()              # from the project folder
 ```
 
-The shared data prep is in [prep.R](prep.R). `Rscript prep.R` checks it against the Stroll numbers below.
+**Data.** The app uses [F1DB](https://github.com/f1db/f1db) (CC BY 4.0), release `v2026.23.0`, not the Kaggle data used by `stats.r`. F1DB records the *entrant* (the team that entered the car), which the Kaggle/Ergast data does not: there, cars are grouped by chassis maker, so before the 1980s a privateer in a customer Maserati or Cooper is indistinguishable from the works team. In the app, **teammates are drivers entered by the same entrant in the same chassis in the same race**; in a team of three or more cars each driver is compared with every teammate. Shared cars (1950s) are not head-to-heads, and 51 1950s entries whose entrant is ambiguous get no teammate. To update the data, download `f1db-csv.zip` from the [F1DB releases](https://github.com/f1db/f1db/releases) and copy these five files into `data/f1db/`: `f1db-races-race-results.csv`, `f1db-seasons-entrants-drivers.csv`, `f1db-drivers.csv`, `f1db-races.csv`, `f1db-entrants.csv`.
+
+The data prep is in [prep.R](prep.R). `Rscript prep.R` runs a self-check. Up to the same race (2026 Brazil), it reproduces Stroll's head-to-head (78/208), grid, DNF and single-car incident numbers below exactly. Both-finished (50/142) and multi-car incidents (13) are each one race off, because the two sources record two races differently (for example, 2025 Abu Dhabi: Puncture in F1DB, Collision damage in Ergast). Grid has 208 races instead of 206 because F1DB has the two grids missing from the Kaggle data.
 
 ## Statistical framing
 
