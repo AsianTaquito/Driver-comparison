@@ -40,6 +40,17 @@ Run it from the project folder. It prints every table to the terminal and saves 
 - Packages (all part of the tidyverse): readr 2.2.0, dplyr 1.2.1, tidyr 1.3.2, ggplot2 4.0.3
 - `set.seed(2026)`; every simulation uses B = 10,000 repetitions
 
+## Driver comparison app
+
+[app.R](app.R) is a Shiny app that compares any drivers on any of 12 statistics (teammate head-to-head, results, reliability and incidents), over any range of seasons, with the same definitions as `stats.r`. Its Simulation tab runs the `stats.r` simulations for every selected driver: a Binomial benchmark at a chosen p, or a Beta-Binomial benchmark fitted to a group of drivers the user picks, plus interval coverage and the Binomial model checks.
+
+```
+install.packages("shiny")   # once
+shiny::runApp()              # from the project folder
+```
+
+The shared data prep is in [prep.R](prep.R). `Rscript prep.R` checks it against the Stroll numbers below.
+
 ## Statistical framing
 
 - **Population / process:** the process that generates teammate-relative race outcomes for F1 drivers in equal machinery, 1990 to present.
