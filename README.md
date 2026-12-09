@@ -1,30 +1,44 @@
 # F1 Driver Comparison
 
-A Shiny app for comparing Formula 1 drivers against each other. Pick any number of drivers, any of 12 statistics and any range of seasons from 1950 to the end of 2026. The app shows each driver's rate with a confidence interval, tests whether the drivers differ, and runs a simulation that benchmarks each driver against a probability or a group of drivers you choose.
+A Shiny app for comparing Formula 1 drivers against each other. Pick any number of drivers, any of 12 statistics and any range of seasons from 1950 to the end of 2026. The app shows each driver's rate with a 95% confidence interval and runs a simulation that benchmarks each driver against his own teammates or a fixed probability.
 
 ## Running it
 
+From R or RStudio, in the project folder:
+
 ```r
 install.packages("shiny")   # once; also installs bslib
-shiny::runApp()              # from the project folder
+shiny::runApp()
 ```
 
-The app also needs readr, dplyr, tidyr and ggplot2 (all part of the tidyverse). It was built with R 4.6.1, shiny 1.15.0, bslib 0.12.0, readr 2.2.0, dplyr 1.2.1, tidyr 1.3.2 and ggplot2 4.0.3.
+From a terminal (PowerShell, including the VS Code terminal), in the project folder:
+
+```powershell
+& "C:\Program Files\R\R-4.6.1\bin\Rscript.exe" -e "shiny::runApp(launch.browser = TRUE)"
+```
+
+Adjust the path to your R version, or use `Rscript` alone if R's `bin` folder is on your PATH. Typing `shiny::runApp()` straight into PowerShell does not work: it is R code, not a PowerShell command.
+
+The app also needs readr, dplyr, tidyr, ggplot2 and stringi (all part of the tidyverse). It was built with R 4.6.1, shiny 1.15.0, bslib 0.12.0, readr 2.2.0, dplyr 1.2.1, tidyr 1.3.2, ggplot2 4.0.3 and stringi 1.8.9.
 
 ## Using the app
 
-The sidebar applies to every tab:
+The app opens on **Choose drivers**, whose choices apply to every tab:
 
-- **Drivers:** type to search, and add as many as you like.
-- **Statistic:** one of the 12 below.
-- **Seasons:** the range of years to count.
-- **Confidence level:** used for every interval (90%, 95% or 99%).
+- **Driver list:** every driver, alphabetically, with the years he raced. Tick as many as you like. Filter by name, team (any team he raced for, matched on entrant or chassis maker), nationality, race winners or world champions; searches ignore accents. Drivers stay selected when a filter hides them. **Tick all shown** adds every listed driver once the list is down to 20 or fewer.
+- **Selected drivers:** the current selection. Remove a driver with its ×, type a name to add one, or **Clear all**.
+- **Seasons:** the range of years to count. It also limits the list to drivers who raced in those seasons.
+- **Statistics:** one or more of the 12 below.
+
+**Compare drivers** opens the Compare tab. The app starts with no drivers selected.
+
+Every interval is 95%.
 
 | Tab | What it shows |
 | --- | --- |
-| Compare | Each driver's rate with its exact (Clopper-Pearson) interval; a table of all 12 statistics side by side, plus mean finishing gap to the teammate; a chi-square test of whether all drivers share one rate, and Holm-adjusted pairwise tests. |
-| Seasons | Any statistics you pick (its own picker; one panel each) season by season, by calendar year or by year of career (to compare careers from different eras). |
-| Teammates | The chosen statistic split by team and teammate. |
+| Compare | Each driver's rate with its exact (Clopper-Pearson) interval, one panel per statistic; a table of all 12 statistics side by side, plus mean finishing gap to the teammate. |
+| Seasons | The chosen statistics (one panel each) season by season, by calendar year or by year of career (to compare careers from different eras). |
+| Teammates | The chosen statistics split by team and teammate. |
 | Simulation | Benchmarks every selected driver (see below). Settings are applied when you press **Run simulation**. |
 
 Every rate is shown with its count (for example 78/208), so small samples are visible.
@@ -69,21 +83,18 @@ Two kinds of entry are left out of head-to-heads:
 - **Shared cars.** Two drivers credited with one car, which happened in the 1950s, are not compared.
 - **Unknown team.** 51 entries from the 1950s, mostly at the Indianapolis 500, belong to a driver listed with several teams in the same car, so his team in that race is unknown. They still count for the other statistics.
 
-## Tests and simulation
+## Simulation
 
-**Compare tab.** A chi-square test asks whether all selected drivers share one rate. With three or more drivers, pairwise two-proportion tests follow, with Holm-adjusted p-values.
+**Simulation tab.** Each selected driver is tested on each chosen statistic over the chosen seasons, with B repetitions (default 10,000) and a seed you set, so results can be reproduced. Every simulated career is as long as the longest selected career on that statistic.
 
-**Simulation tab.** Each selected driver is tested on the chosen statistic and seasons, with B repetitions (default 10,000) and a seed you set, so results can be reproduced.
-
-- **Benchmark against a fixed probability.** Each repetition replays the driver's career, with the same number of races, as Binomial(n, p0). 0.5 is an equal teammate on head-to-head statistics. An exact binomial test is reported alongside.
-- **Benchmark against a group of drivers.** You pick the drivers and a minimum number of races per driver.
-  - A Beta distribution is fitted to their rates by the method of moments.
-  - Each repetition draws a p from it, then simulates a career as long as the tested driver's (Beta-Binomial).
-  - Every group driver counts once, however long his career.
-  - A tested driver who is also in the group is left out of his own benchmark.
-- **Benchmark output.** The middle 95% of simulated rates, the share of simulations at or below the driver's rate, a two-sided simulation p-value, and Holm-adjusted p-values across the tested drivers.
-- **Interval coverage.** How often the exact and Wilson intervals contain the true rate when the driver's career is replayed at his observed rate.
-- **Model check.** Whether one Binomial(n, p) is a fair model for each driver. It tests:
+- **Benchmark against his teammates** (default). The teammates the driver had in the chosen seasons, with their records over those seasons: either all of them, or only those with at least a number of races you set.
+  - A Beta distribution is fitted to the teammates' counts by maximum likelihood (Beta-Binomial), so a teammate with one race adds one race of evidence rather than a 0% or 100% rate.
+  - Each repetition draws a p from it, then simulates a career (Beta-Binomial).
+  - A driver with fewer than two teammates is skipped, with a note.
+- **Benchmark against a fixed probability.** Each repetition simulates a career as Binomial(n, p0). 0.5 is an equal teammate on head-to-head statistics. An exact binomial test on the driver's own races is reported alongside.
+- **Benchmark output.** The middle 95% of simulated rates, the share of simulations at or below the driver's rate, a two-sided simulation p-value, and Holm-adjusted p-values across every driver and statistic tested.
+- **Interval coverage.** How often the exact and Wilson intervals contain the true rate when the driver's own career is replayed at his observed rate.
+- **Model check.** Whether one Binomial(n, p) is a fair model for each driver's own races. It tests:
   - whether the rate differs by teammate (chi-square with a simulated p-value);
   - whether season rates vary more than a Binomial allows;
   - whether the longest streaks and the number of runs suggest clustering.
@@ -101,15 +112,14 @@ The five files the app reads are in [data/f1db/](data/f1db/). To update them:
 ## Files
 
 - [app.R](app.R): the user interface, tables, charts and simulation.
-- [prep.R](prep.R): loads the data and applies the definitions above, plus the statistics helpers. Run `Rscript prep.R` from the project folder for a self-check. It checks one driver's counts against hand-verified values, checks that a 1950s works driver is never paired with a privateer in the same chassis, and checks the Beta fit.
+- [prep.R](prep.R): loads the data and applies the definitions above, plus the statistics helpers. Run `Rscript prep.R` from the project folder for a self-check. It checks one driver's counts against hand-verified values, checks that a 1950s works driver is never paired with a privateer in the same chassis, and checks that the Beta-Binomial fit recovers a known distribution from simulated careers that include one-race drivers.
 
 ## Limitations
 
 - **Retirements as performance.** The main head-to-head counts every retirement as a loss, including mechanical ones that were not the driver's fault. "Beat teammate (both cars finished)" and the mechanical / incident split show how much this matters.
 - **Blame.** Incident rates show how often a race ended in a crash, spin or collision. Retirement reasons do not record who was at fault, and only incidents that ended the race are counted. Single-car incidents are the clearer sign of driver error.
 - **Dependence.** A driver's rate changes with the car and the teammate, and races are not independent; the Model check tab shows this for most long careers. Binomial intervals and p-values are therefore somewhat too confident. This is stronger for drivers from three-car teams, whose comparisons within one race are linked.
-- **Comparisons between drivers.** The Compare tab's tests treat every race as independent. Two drivers who were teammates share races, so their test is approximate.
 - **Eras.** Cars, teams, reliability and regulations differ across eras. Teammate-relative statistics reduce this problem but do not remove it, and a very strong teammate lowers a driver's head-to-head rate.
-- **Benchmark groups.** A group's fitted Beta reflects the drivers picked. Drivers with few races have noisy rates, which widens the benchmark; the minimum-races setting limits this.
+- **Benchmarks.** A teammate benchmark reflects who the driver happened to be paired with: a driver with weak teammates gets an easy benchmark. Simulating every driver over the longest selected career makes a driver with a shorter career look more unusual than his own race count supports, so his simulation p-value is too small.
 - **Recording.** Retirement reasons and early grid positions are recorded as in F1DB. Other sources sometimes give a different reason for the same retirement.
 - **Interpretation.** A significant difference says the rates differ, not why, and none of this is an all-time ranking.
