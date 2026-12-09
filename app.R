@@ -22,17 +22,42 @@ yr <- range(obs$year)
 
 ui <- page_navbar(
   title = "F1 driver comparison",
-  sidebar = sidebar(
-    selectizeInput("drivers", "Drivers", driver_choices, multiple = TRUE,
-                   selected = ids_of(c("max-verstappen", "lewis-hamilton", "michael-schumacher")),
-                   options = list(plugins = list("remove_button"))),
-    selectInput("stat", "Statistic", stat_choices, selected = "h2h"),
-    sliderInput("years", "Seasons", yr[1], yr[2], value = yr, step = 1, sep = ""),
-    selectInput("conf", "Confidence level", c("90%" = 0.90, "95%" = 0.95, "99%" = 0.99), selected = 0.95),
-    helpText("Teammates = drivers entered by the same team in the same chassis in the same race, so privateers ",
-             "in a customer car are not compared with the works team. Head-to-head counts one comparison per ",
-             "teammate per race (a race in a three-car team counts twice). A retirement counts as a loss; ",
-             "'both cars finished' drops those races.")
+  id = "nav",
+  header = tags$style(HTML(
+    "#pick .shiny-options-group { margin: 0; }
+     #pick .checkbox { margin: 0; padding: .45rem .25rem; border-bottom: 1px solid var(--bs-border-color); }
+     #pick .checkbox label { width: 100%; }")),
+
+  nav_panel("Choose drivers",
+    layout_columns(
+      col_widths = c(3, 6, 3),
+      card(card_header("1. Filter the list"),
+        textInput("q", "Name", placeholder = "e.g. Senna"),
+        textInput("team", "Team", placeholder = "e.g. Ferrari, Williams"),
+        selectizeInput("nat", "Nationality", sort(unique(na.omit(driver_list$nationality))), multiple = TRUE,
+                       options = list(plugins = list("remove_button"), placeholder = "Any")),
+        radioButtons("show", "Show", c("All drivers" = "all", "Race winners" = "winners",
+                                       "World champions" = "champions")),
+        sliderInput("years", "Seasons", yr[1], yr[2], value = yr, step = 1, sep = ""),
+        helpText("Lists drivers who raced in these seasons. The comparison also counts only these seasons.")
+      ),
+      card(card_header(textOutput("pick_title", inline = TRUE),
+                       actionLink("pick_all", "Tick all shown", class = "float-end")),
+           uiOutput("pick_list")),
+      card(card_header("2. Compare"),
+        selectizeInput("drivers", "Selected drivers", driver_choices, multiple = TRUE,
+                       selected = ids_of(c("max-verstappen", "lewis-hamilton", "michael-schumacher")),
+                       options = list(plugins = list("remove_button"),
+                                      placeholder = "Tick drivers in the list, or type a name")),
+        actionLink("clear", "Clear all"),
+        selectInput("stat", "Statistic", stat_choices, selected = "h2h"),
+        actionButton("go", "Compare drivers", class = "btn-primary btn-lg"),
+        helpText("Teammates = drivers entered by the same team in the same chassis in the same race, so ",
+                 "privateers in a customer car are not compared with the works team. Head-to-head counts one ",
+                 "comparison per teammate per race (a race in a three-car team counts twice). A retirement ",
+                 "counts as a loss; 'both cars finished' drops those races.")
+      )
+    )
   ),
 
   nav_panel("Compare",
@@ -63,7 +88,7 @@ ui <- page_navbar(
     layout_sidebar(
       sidebar = sidebar(
         width = 320,
-        helpText("Tests every driver selected on the left, on the statistic and seasons chosen there."),
+        helpText("Tests every driver selected on the Choose drivers page, on the statistic and seasons chosen there."),
         radioButtons("bench", "Compare each driver with",
                      c("A fixed probability (Binomial)" = "fixed",
                        "A benchmark group of drivers (Beta-Binomial)" = "group")),
@@ -89,7 +114,7 @@ ui <- page_navbar(
           tableOutput("sim_group")),
         nav_panel("Interval coverage",
           helpText("Each repetition replays the driver's career with p = his observed rate and rebuilds the CI. ",
-                   "Coverage = share of replays whose interval contains that p (nominal = the confidence level)."),
+                   "Coverage = share of replays whose interval contains that p (nominal = 95%)."),
           tableOutput("sim_coverage")),
         nav_panel("Model check",
           helpText("Is a single Binomial(n, p) a fair model for each driver? Observed values against ",
@@ -103,7 +128,7 @@ ui <- page_navbar(
 )
 
 server <- function(input, output, session) {
-  conf     <- reactive(as.numeric(input$conf))
+  conf     <- 0.95  # every interval is 95%
   sel      <- reactive({
     validate(need(length(input$drivers) > 0, "Pick at least one driver."))
     input$drivers
@@ -111,9 +136,48 @@ server <- function(input, output, session) {
   in_years <- reactive(filter(obs, year >= input$years[1], year <= input$years[2]))
   stat_obs <- reactive(filter(in_years(), stat == input$stat, driverId %in% sel()))
 
+  # Choose drivers -----------------------------------------------------------------------------
+  # The "drivers" box holds the selection; the checklist mirrors it for the drivers currently listed.
+  shown <- reactive({
+    d <- filter(driver_list, first <= input$years[2], last >= input$years[1])
+    if (nzchar(trimws(input$q)))    d <- filter(d, grepl(fold(trimws(input$q)), search, fixed = TRUE))
+    if (nzchar(trimws(input$team))) d <- filter(d, grepl(fold(trimws(input$team)), teams, fixed = TRUE))
+    if (length(input$nat))          d <- filter(d, nationality %in% input$nat)
+    if (input$show == "winners")    d <- filter(d, wins > 0)
+    if (input$show == "champions")  d <- filter(d, titles > 0)
+    d  # alphabetical (driver_list is sorted by name)
+  })
+  output$pick_title <- renderText(sprintf("%d drivers listed, %d selected", nrow(shown()), length(input$drivers)))
+  output$pick_list <- renderUI({
+    d <- shown()
+    if (nrow(d) == 0) return(helpText("No drivers match these filters."))
+    years <- ifelse(d$first == d$last, d$first, sprintf("%d-%d", d$first, d$last))
+    checkboxGroupInput("pick", NULL, width = "100%",
+      choiceNames = unname(Map(function(n, y) tagList(tags$strong(n), " ", tags$span(class = "text-muted", y)),
+                               d$driver, years)),
+      choiceValues = d$driverId,
+      selected = isolate(intersect(input$drivers, d$driverId)))
+  })
+  set_drivers <- function(ids) if (!setequal(ids, input$drivers))
+    updateSelectizeInput(session, "drivers", selected = if (length(ids)) ids else character(0))
+  # Ticking a box adds or removes that driver; drivers hidden by the filters stay selected
+  observeEvent(input$pick, {
+    vis  <- shown()$driverId
+    keep <- input$drivers[!input$drivers %in% vis | input$drivers %in% input$pick]
+    set_drivers(c(keep, setdiff(input$pick, keep)))
+  }, ignoreNULL = FALSE, ignoreInit = TRUE)
+  observeEvent(input$drivers, updateCheckboxGroupInput(session, "pick",
+    selected = intersect(input$drivers, shown()$driverId)), ignoreNULL = FALSE)
+  observeEvent(input$pick_all, {
+    if (nrow(shown()) > 20) showNotification("Narrow the list to 20 drivers or fewer first.", type = "warning")
+    else set_drivers(union(input$drivers, shown()$driverId))
+  })
+  observeEvent(input$clear, set_drivers(character(0)))
+  observeEvent(input$go, nav_select("nav", "Compare"))
+
   # One row per selected driver for the chosen statistic, in selection order
   stat_summary <- reactive({
-    s <- stat_obs() %>% group_by(driverId, driver) %>% summarise_rate(conf()) %>%
+    s <- stat_obs() %>% group_by(driverId, driver) %>% summarise_rate(conf) %>%
       arrange(match(driverId, sel()))
     validate(need(nrow(s) > 0, "No races count for the selected drivers, statistic and seasons."))
     s
@@ -135,7 +199,7 @@ server <- function(input, output, session) {
       geom_text(aes(x = hi, label = sprintf("%d/%d", x, n)), hjust = -0.2, size = 4) +
       scale_x_continuous(labels = pct, expand = expansion(mult = c(0.02, 0.15))) +
       labs(x = NULL, y = NULL,
-           caption = paste(c(sprintf("Point = rate, bar = exact %g%% CI", 100 * conf()), dropped()), collapse = ". "))
+           caption = paste(c(sprintf("Point = rate, bar = exact %g%% CI", 100 * conf), dropped()), collapse = ". "))
   }, height = function() 140 + 45 * length(input$drivers))
 
   output$all_stats <- renderTable({
@@ -190,7 +254,7 @@ server <- function(input, output, session) {
     d <- in_years() %>%
       filter(driverId %in% sel(), stat %in% stats) %>%
       group_by(driverId, driver, stat, year) %>%
-      summarise_rate(conf()) %>%
+      summarise_rate(conf) %>%
       left_join(select(driver_list, driverId, first), by = "driverId") %>%
       mutate(career_year = year - first + 1, panel = factor(stat_label[stat], panels))
     validate(need(nrow(d) > 0, "No races count for the selected drivers, statistics and seasons."))
@@ -217,7 +281,7 @@ server <- function(input, output, session) {
       group_by(driverId, Driver = driver, Team = entrant, Teammate = tm_driver) %>%
       summarise(Seasons = fmt_yrs(year), first = min(year), x = sum(value), n = n(), .groups = "drop") %>%
       mutate(`Events / races` = sprintf("%d/%d", x, n), Rate = fmt_pct(x / n),
-             CI = sprintf("%s to %s", fmt_pct(exact_ci(x, n, conf())$lo), fmt_pct(exact_ci(x, n, conf())$hi))) %>%
+             CI = sprintf("%s to %s", fmt_pct(exact_ci(x, n, conf)$lo), fmt_pct(exact_ci(x, n, conf)$hi))) %>%
       arrange(match(driverId, sel()), first) %>%
       select(Driver, Team, Teammate, Seasons, `Events / races`, Rate, CI)
   })
@@ -272,8 +336,8 @@ server <- function(input, output, session) {
         ),
         sims = tibble(driver = t$driver, rate = sims / t$n, observed = t$rate),
         coverage = tibble(Driver = t$driver, Races = t$n, `Observed rate` = fmt_pct(t$rate),
-                          `Exact (Clopper-Pearson)` = fmt_pct(covers(exact_ci(cover_x, t$n, conf()))),
-                          Wilson = fmt_pct(covers(wilson_ci(cover_x, t$n, conf())))),
+                          `Exact (Clopper-Pearson)` = fmt_pct(covers(exact_ci(cover_x, t$n, conf))),
+                          Wilson = fmt_pct(covers(wilson_ci(cover_x, t$n, conf)))),
         check = if (is.null(check)) tibble(Driver = t$driver, check = "Skipped: observed rate is 0 or 1",
                                            small_p_means = NA, observed = NA, sim_lo = NA, sim_hi = NA, p_value = NA)
                 else mutate(check, Driver = t$driver, .before = 1)
