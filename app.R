@@ -14,7 +14,6 @@ fmt_yrs <- function(y) if (min(y) == max(y)) as.character(min(y)) else paste0(mi
 
 driver_choices <- setNames(driver_list$driverId,
                            sprintf("%s (%d-%d)", driver_list$driver, driver_list$first, driver_list$last))
-ids_of <- function(refs) driver_list$driverId[match(refs, driver_list$driverRef)]
 stat_choices <- lapply(split(stat_defs, factor(stat_defs$category, unique(stat_defs$category))),
                        function(d) setNames(d$stat, d$label))
 teammate_stats <- c("h2h", "sens", "grid")
@@ -46,7 +45,6 @@ ui <- page_navbar(
            uiOutput("pick_list")),
       card(card_header("2. Compare"),
         selectizeInput("drivers", "Selected drivers", driver_choices, multiple = TRUE,
-                       selected = ids_of(c("max-verstappen", "lewis-hamilton", "michael-schumacher")),
                        options = list(plugins = list("remove_button"),
                                       placeholder = "Tick drivers in the list, or type a name")),
         actionLink("clear", "Clear all"),
@@ -134,7 +132,8 @@ server <- function(input, output, session) {
     input$drivers
   })
   in_years <- reactive(filter(obs, year >= input$years[1], year <= input$years[2]))
-  stat_obs <- reactive(filter(in_years(), stat == input$stat, driverId %in% sel()))
+  sel_obs  <- reactive({ ids <- sel(); filter(in_years(), driverId %in% ids) })  # sel() outside dplyr keeps validate() messages clean
+  stat_obs <- reactive(filter(sel_obs(), stat == input$stat))
 
   # Choose drivers -----------------------------------------------------------------------------
   # The "drivers" box holds the selection; the checklist mirrors it for the drivers currently listed.
@@ -203,7 +202,7 @@ server <- function(input, output, session) {
   }, height = function() 140 + 45 * length(input$drivers))
 
   output$all_stats <- renderTable({
-    d <- in_years() %>% filter(driverId %in% sel()) %>% group_by(driverId, driver, stat) %>% summarise_rate()
+    d <- sel_obs() %>% group_by(driverId, driver, stat) %>% summarise_rate()
     validate(need(nrow(d) > 0, "No races in the selected seasons."))
     cols <- unique(d$driver[order(match(d$driverId, sel()))])
     rates <- d %>%
@@ -214,7 +213,7 @@ server <- function(input, output, session) {
       group_by(driver) %>%
       summarise(cell = sprintf("%+.2f", mean(gap))) %>%
       mutate(Statistic = "Mean gap to teammate (positions, + = behind)")
-    seasons <- in_years() %>% filter(driverId %in% sel()) %>% group_by(driver) %>%
+    seasons <- sel_obs() %>% group_by(driver) %>%
       summarise(cell = fmt_yrs(year)) %>% mutate(Statistic = "Seasons")
     bind_rows(seasons, arrange(rates, Statistic) %>% mutate(Statistic = as.character(Statistic)), gaps) %>%
       pivot_wider(names_from = driver, values_from = cell) %>%
@@ -251,8 +250,8 @@ server <- function(input, output, session) {
     stats <- input$season_stats
     validate(need(length(stats) > 0, "Pick at least one statistic to plot."))
     panels <- stat_label[stats]
-    d <- in_years() %>%
-      filter(driverId %in% sel(), stat %in% stats) %>%
+    d <- sel_obs() %>%
+      filter(stat %in% stats) %>%
       group_by(driverId, driver, stat, year) %>%
       summarise_rate(conf) %>%
       left_join(select(driver_list, driverId, first), by = "driverId") %>%
