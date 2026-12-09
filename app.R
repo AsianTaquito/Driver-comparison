@@ -87,9 +87,11 @@ ui <- page_navbar(
           numericInput("p0", "Probability p0", 0.5, min = 0, max = 1, step = 0.01),
           helpText("0.5 = an equal teammate on head-to-head statistics.")),
         conditionalPanel("input.bench == 'teammates'",
-          helpText("Each driver is compared with his own teammates from the chosen seasons (those with 20+ races), ",
-                   "using their records over those seasons. A Beta distribution is fitted (method of moments) to the teammates' rates; ",
-                   "each repetition draws p from it, then simulates a career as long as the driver's.")),
+          radioButtons("mates", "Teammates to include", c("All teammates" = "all", "Only teammates with at least" = "min")),
+          conditionalPanel("input.mates == 'min'",
+            numericInput("min_n", NULL, 20, min = 1, step = 1), helpText("races in the chosen seasons.")),
+          helpText("Each driver is measured against his teammates in the chosen seasons. Every run ",
+                   "picks a rate from the teammates' spread and simulates a career as long as the longest selected one.")),
         numericInput("B", "Repetitions (B)", 10000, min = 1000, max = 50000, step = 1000),
         numericInput("seed", "Seed", 2026),
         actionButton("run", "Run simulation", class = "btn-primary")
@@ -117,7 +119,6 @@ ui <- page_navbar(
 
 server <- function(input, output, session) {
   conf     <- 0.95  # every interval is 95%
-  min_mate_races <- 20  # teammates with fewer races are left out of the benchmark: tiny samples swamp the Beta fit
   sel      <- reactive({
     validate(need(length(input$drivers) > 0, "Pick at least one driver."))
     input$drivers
@@ -271,6 +272,8 @@ server <- function(input, output, session) {
     if (input$bench == "fixed") {
       validate(need(!is.na(input$p0) && input$p0 >= 0 && input$p0 <= 1, "p0 must be between 0 and 1."))
     } else {
+      min_n <- if (input$mates == "min") input$min_n else 1
+      validate(need(!is.na(min_n) && min_n >= 1, "Enter a minimum number of races of 1 or more."))
       ids <- sel(); st <- stats()
       mates <- pairs %>%  # every teammate of each tested driver in the chosen seasons
         filter(paired, driverId %in% ids, year >= input$years[1], year <= input$years[2]) %>%
@@ -278,7 +281,7 @@ server <- function(input, output, session) {
       mate_rates <- in_years() %>%
         filter(stat %in% st, driverId %in% mates$tm_driverId) %>%
         group_by(stat, driverId, driver) %>% summarise_rate() %>%
-        filter(n >= min_mate_races)
+        filter(n >= min_n)
     }
 
     out <- withProgress(message = "Simulating", value = 0, lapply(seq_len(nrow(targets)), function(i) {
@@ -288,14 +291,13 @@ server <- function(input, output, session) {
         p0 <- input$p0; fit <- NULL; bench_mean <- p0
       } else {
         g <- filter(mate_rates, stat == t$stat, driverId %in% mates$tm_driverId[mates$driverId == t$driverId])
-        if (nrow(g) < 2) return(list(skip = sprintf("%s (%s): fewer than 2 teammates with %d+ races",
-                                                    t$driver, label, min_mate_races)))
-        fit <- tryCatch(beta_mom(g$rate), error = function(e) NULL)
-        if (is.null(fit)) return(list(skip = sprintf("%s (%s): teammates' rates too spread out to fit",
-                                                     t$driver, label)))
+        if (nrow(g) < 2) return(list(skip = sprintf("%s (%s): fewer than 2 teammates%s", t$driver, label,
+                                                    if (min_n > 1) sprintf(" with %d+ races", min_n) else "")))
+        fit <- beta_fit(g$x, g$n)
         p0 <- NULL; bench_mean <- fit[["mean"]]
       }
-      sims    <- simulate_counts(t$n, B, p0, fit)
+      N       <- max(targets$n[targets$stat == t$stat])  # longest selected career on this statistic
+      sims    <- simulate_counts(N, B, p0, fit) / N       # simulated rates
       cover_x <- rbinom(B, t$n, t$rate)
       covers  <- function(ci) mean(ci$lo <= t$rate & t$rate <= ci$hi)
       check   <- if (t$rate > 0 && t$rate < 1) model_check(filter(seqs, driverId == t$driverId, stat == t$stat), B)
@@ -307,14 +309,14 @@ server <- function(input, output, session) {
           Driver = t$driver, Statistic = label, `Observed` = sprintf("%d/%d (%s)", t$x, t$n, fmt_pct(t$rate)),
           `Benchmark mean` = fmt_pct(bench_mean),
           `Fitted Beta (alpha, beta)` = if (is.null(fit)) NA else sprintf("%.1f, %.1f", fit[["alpha"]], fit[["beta"]]),
-          `Simulated: median (middle 95%)` = sprintf("%s (%s to %s)", fmt_pct(median(sims) / t$n),
-                                                     fmt_pct(quantile(sims, 0.025) / t$n),
-                                                     fmt_pct(quantile(sims, 0.975) / t$n)),
-          `Share of simulations at or below observed` = fmt_pct(mean(sims <= t$x)),
-          p_two_sided = sim_p_two_sided(sims, t$x),
+          `Races simulated` = N,
+          `Simulated: median (middle 95%)` = sprintf("%s (%s to %s)", fmt_pct(median(sims)),
+                                                     fmt_pct(quantile(sims, 0.025)), fmt_pct(quantile(sims, 0.975))),
+          `Share of simulations at or below observed` = fmt_pct(mean(sims <= t$rate)),
+          p_two_sided = sim_p_two_sided(sims, t$rate),
           exact_p = if (is.null(p0)) NA else binom.test(t$x, t$n, p0)$p.value
         ),
-        sims = tibble(panel = paste0(t$driver, ": ", label), rate = sims / t$n, observed = t$rate),
+        sims = tibble(panel = paste0(t$driver, ": ", label), rate = sims, observed = t$rate),
         coverage = tibble(Driver = t$driver, Statistic = label, Races = t$n, `Observed rate` = fmt_pct(t$rate),
                           `Exact (Clopper-Pearson)` = fmt_pct(covers(exact_ci(cover_x, t$n, conf))),
                           Wilson = fmt_pct(covers(wilson_ci(cover_x, t$n, conf)))),
@@ -331,7 +333,8 @@ server <- function(input, output, session) {
       settings = paste0(sprintf("%s, %d-%d, %s. B = %s, seed = %s.", paste(stat_label[stats()], collapse = "; "),
                                 input$years[1], input$years[2],
                                 if (input$bench == "fixed") paste("Binomial with p0 =", input$p0)
-                                else "Beta-Binomial fitted to each driver's teammates",
+                                else paste("Beta-Binomial fitted to each driver's teammates",
+                                           if (input$mates == "min") sprintf("(%d+ races)", input$min_n) else "(all)"),
                                 format(B, big.mark = ","), input$seed),
                         if (length(skipped)) paste0(" Skipped: ", paste(skipped, collapse = "; "), ".")),
       bench = pick("bench") %>%
@@ -358,7 +361,7 @@ server <- function(input, output, session) {
       geom_vline(data = distinct(s, panel, observed), aes(xintercept = observed), colour = "#e34948", linewidth = 1) +
       facet_wrap(~panel, scales = "free", ncol = 3) +
       scale_x_continuous(labels = pct) +
-      labs(x = "Simulated rate over the driver's own number of races", y = "Simulations",
+      labs(x = "Simulated rate over the longest selected career", y = "Simulations",
            caption = "Red line = observed rate")
   }, height = function() {
     n <- tryCatch(length(unique(sim()$sims$panel)), error = function(e) 0)  # 0 before a run or after an error

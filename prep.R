@@ -184,13 +184,17 @@ sim_p_two_sided <- function(sim, obs) {
   min(1, 2 * min(lower, upper))
 }
 
-# Method-of-moments Beta fit to a set of driver rates. var = 0 gives a point mass at the mean.
-beta_mom <- function(rates) {
-  m <- mean(rates); v <- var(rates)
-  if (v == 0) return(c(alpha = Inf, beta = Inf, mean = m))
-  k <- m * (1 - m) / v - 1
-  if (k <= 0) stop("The group's rates are too spread out for a Beta fit (variance >= mean*(1-mean)).")
-  c(alpha = m * k, beta = (1 - m) * k, mean = m)
+# Beta fit to a group of drivers' counts (x events in n races each), by maximum likelihood on the Beta-Binomial.
+# Working from counts, not rates, means a one-race driver adds one race of evidence instead of a 0% or 100% rate.
+# All 0s or all 1s gives a point mass. Bounds keep alpha and beta in exp(-8)..exp(12); the upper end means "no
+# spread between drivers beyond chance".
+beta_fit <- function(x, n) {
+  m <- sum(x) / sum(n)
+  if (m %in% c(0, 1)) return(c(alpha = Inf, beta = Inf, mean = m))
+  nll <- function(par) -sum(lbeta(x + exp(par[1]), n - x + exp(par[2])) - lbeta(exp(par[1]), exp(par[2])))
+  o <- optim(log(10 * c(m, 1 - m)), nll, method = "L-BFGS-B", lower = -8, upper = 12)
+  a <- exp(o$par[1]); b <- exp(o$par[2])
+  c(alpha = a, beta = b, mean = a / (a + b))
 }
 
 # Simulated event counts over n races: Binomial(n, p0) if p0 is given, else Beta-Binomial from `fit`
@@ -259,9 +263,12 @@ if (sys.nframe() == 0) {
   arg57 <- pairs %>% filter(year == 1957, round == 1, driverId == "juan-manuel-fangio", paired)
   stopifnot(setequal(arg57$tm_driverId, c("jean-behra", "carlos-menditeguy", "stirling-moss")))
 
-  fit <- beta_mom(c(0.2, 0.3, 0.25, 0.35))
-  stopifnot(abs(fit[["alpha"]] / (fit[["alpha"]] + fit[["beta"]]) - 0.275) < 1e-12,
-            inherits(try(beta_mom(c(0, 1)), silent = TRUE), "try-error"))
+  # Beta fit: recovers a known Beta(30, 20) from simulated careers, and one-race drivers don't break it
+  set.seed(1)
+  n <- rep(c(150, 1), c(40, 10)); x <- rbinom(50, n, rbeta(50, 30, 20))
+  fit <- beta_fit(x, n)
+  stopifnot(abs(fit[["mean"]] - 0.6) < 0.03, fit[["alpha"]] + fit[["beta"]] > 15, fit[["alpha"]] + fit[["beta"]] < 150,
+            beta_fit(c(0, 0), c(5, 1))[["mean"]] == 0)
   cat("prep.R self-check passed:", nrow(driver_list), "drivers,", nrow(obs), "observations,",
       sum(is.na(valid$entrantId)), "entries without a known entrant
 ")
