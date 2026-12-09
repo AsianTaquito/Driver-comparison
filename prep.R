@@ -147,10 +147,19 @@ entry_obs <- pairs %>%
 obs <- bind_rows(h2h_obs, entry_obs) %>%
   pivot_longer(all_of(stat_defs$stat), names_to = "stat", values_to = "value", values_drop_na = TRUE)
 
+# One row per driver, with what the driver picker shows and filters on. `search` / `teams` are lower-case,
+# accent-free text for searching (teams = every entrant name and chassis maker he raced for).
+fold <- function(x) tolower(stringi::stri_trans_general(x, "Latin-ASCII"))
 driver_list <- valid %>%
   group_by(driverId, driverRef, driver) %>%
-  summarise(first = min(year), last = max(year), .groups = "drop") %>%
-  arrange(driver)
+  summarise(first = min(year), last = max(year),
+            teams = fold(paste(c(unique(na.omit(entrant)), unique(constructorId)), collapse = " ")),
+            .groups = "drop") %>%
+  left_join(transmute(drivers, driverId = id, titles = totalChampionshipWins, wins = totalRaceWins,
+                      nationality = tools::toTitleCase(gsub("-", " ", nationalityCountryId))),
+            by = "driverId") %>%
+  mutate(search = fold(driver)) %>%
+  arrange(search)  # alphabetical, ignoring accents and case
 
 # Statistics helpers ---------------------------------------------------------------------------
 exact_ci <- function(x, n, conf = 0.95) {
