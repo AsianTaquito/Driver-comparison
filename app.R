@@ -81,18 +81,16 @@ ui <- page_navbar(
         width = 320,
         helpText("Tests every driver selected on the Choose drivers page, on each statistic and the seasons chosen there."),
         radioButtons("bench", "Compare each driver with",
-                     c("A fixed probability (Binomial)" = "fixed",
-                       "A benchmark group of drivers (Beta-Binomial)" = "group")),
+                     c("His teammates (Beta-Binomial)" = "teammates",
+                       "A fixed probability (Binomial)" = "fixed")),
         conditionalPanel("input.bench == 'fixed'",
           numericInput("p0", "Probability p0", 0.5, min = 0, max = 1, step = 0.01),
           helpText("0.5 = an equal teammate on head-to-head statistics.")),
-        conditionalPanel("input.bench == 'group'",
-          selectizeInput("group", "Benchmark drivers", driver_choices, multiple = TRUE,
-                         options = list(plugins = list("remove_button"), placeholder = "Pick 2 or more drivers")),
-          numericInput("min_n", "Minimum races for a benchmark driver", 20, min = 1, step = 1),
-          helpText("A Beta distribution is fitted (method of moments) to the benchmark drivers' rates. ",
-                   "Each repetition draws p from it, then simulates a career as long as the tested driver's. ",
-                   "A tested driver who is also in the group is left out of his own benchmark.")),
+        conditionalPanel("input.bench == 'teammates'",
+          numericInput("min_n", "Ignore teammates with fewer races than", 20, min = 1, step = 1),
+          helpText("Each driver is compared with his own teammates from the chosen seasons, using their records ",
+                   "over those seasons. A Beta distribution is fitted (method of moments) to the teammates' rates; ",
+                   "each repetition draws p from it, then simulates a career as long as the driver's.")),
         numericInput("B", "Repetitions (B)", 10000, min = 1000, max = 50000, step = 1000),
         numericInput("seed", "Seed", 2026),
         actionButton("run", "Run simulation", class = "btn-primary")
@@ -273,10 +271,14 @@ server <- function(input, output, session) {
     if (input$bench == "fixed") {
       validate(need(!is.na(input$p0) && input$p0 >= 0 && input$p0 <= 1, "p0 must be between 0 and 1."))
     } else {
-      st <- stats()
-      group <- in_years() %>%
-        filter(stat %in% st, driverId %in% input$group) %>%
-        group_by(stat, driverId, driver) %>% summarise_rate() %>% arrange(match(stat, st), driver) %>%
+      validate(need(!is.na(input$min_n) && input$min_n >= 1, "Enter a minimum number of races of 1 or more."))
+      ids <- sel(); st <- stats()
+      mates <- pairs %>%  # every teammate of each tested driver in the chosen seasons
+        filter(paired, driverId %in% ids, year >= input$years[1], year <= input$years[2]) %>%
+        distinct(driverId, tm_driverId)
+      mate_rates <- in_years() %>%
+        filter(stat %in% st, driverId %in% mates$tm_driverId) %>%
+        group_by(stat, driverId, driver) %>% summarise_rate() %>%
         filter(n >= input$min_n)
     }
 
@@ -286,11 +288,12 @@ server <- function(input, output, session) {
       if (input$bench == "fixed") {
         p0 <- input$p0; fit <- NULL; bench_mean <- p0
       } else {
-        g <- filter(group, stat == t$stat, driverId != t$driverId)
-        validate(need(nrow(g) >= 2, sprintf(
-          "The benchmark group needs at least 2 drivers (other than %s) with %d+ races on %s.",
-          t$driver, input$min_n, label)))
-        fit <- tryCatch(beta_mom(g$rate), error = function(e) validate(need(FALSE, conditionMessage(e))))
+        g <- filter(mate_rates, stat == t$stat, driverId %in% mates$tm_driverId[mates$driverId == t$driverId])
+        if (nrow(g) < 2) return(list(skip = sprintf("%s (%s): fewer than 2 teammates with %d+ races",
+                                                    t$driver, label, input$min_n)))
+        fit <- tryCatch(beta_mom(g$rate), error = function(e) NULL)
+        if (is.null(fit)) return(list(skip = sprintf("%s (%s): teammates' rates too spread out to fit",
+                                                     t$driver, label)))
         p0 <- NULL; bench_mean <- fit[["mean"]]
       }
       sims    <- simulate_counts(t$n, B, p0, fit)
@@ -300,6 +303,7 @@ server <- function(input, output, session) {
       incProgress(1 / nrow(targets), detail = paste(t$driver, "-", label))
 
       list(
+        group = if (is.null(p0)) mutate(g, Tested = t$driver, label = label),
         bench = tibble(
           Driver = t$driver, Statistic = label, `Observed` = sprintf("%d/%d (%s)", t$x, t$n, fmt_pct(t$rate)),
           `Benchmark mean` = fmt_pct(bench_mean),
@@ -322,12 +326,15 @@ server <- function(input, output, session) {
     }))
 
     pick <- function(k) bind_rows(lapply(out, `[[`, k))
+    skipped <- unlist(lapply(out, `[[`, "skip"))
+    validate(need(length(skipped) < length(out), paste0("Nothing to simulate. ", paste(skipped, collapse = "; "), ".")))
     list(
-      settings = sprintf("%s, %d-%d, %s. B = %s, seed = %s.", paste(stat_label[stats()], collapse = "; "), input$years[1],
-                         input$years[2],
-                         if (input$bench == "fixed") paste("Binomial with p0 =", input$p0)
-                         else "Beta-Binomial benchmark group",
-                         format(B, big.mark = ","), input$seed),
+      settings = paste0(sprintf("%s, %d-%d, %s. B = %s, seed = %s.", paste(stat_label[stats()], collapse = "; "),
+                                input$years[1], input$years[2],
+                                if (input$bench == "fixed") paste("Binomial with p0 =", input$p0)
+                                else "Beta-Binomial fitted to each driver's teammates",
+                                format(B, big.mark = ","), input$seed),
+                        if (length(skipped)) paste0(" Skipped: ", paste(skipped, collapse = "; "), ".")),
       bench = pick("bench") %>%
         mutate(`Two-sided p` = fmt_p(p_two_sided), `Holm p` = fmt_p(p.adjust(p_two_sided, "holm")),
                `Exact binomial p` = fmt_p(exact_p)) %>%
@@ -336,7 +343,7 @@ server <- function(input, output, session) {
       sims = pick("sims"),
       coverage = pick("coverage"),
       check = pick("check"),
-      group = if (input$bench == "group") group
+      group = pick("group")
     )
   })
 
@@ -360,8 +367,9 @@ server <- function(input, output, session) {
   })
   output$sim_group <- renderTable({
     g <- sim()$group
-    req(g)
-    transmute(g, Statistic = stat_label[stat], `Benchmark driver` = driver, `Events / races` = sprintf("%d/%d", x, n), Rate = fmt_pct(rate))
+    req(nrow(g) > 0)
+    transmute(g, Driver = Tested, Statistic = label, `Teammate (benchmark)` = driver,
+              `Events / races` = sprintf("%d/%d", x, n), Rate = fmt_pct(rate))
   })
   output$sim_coverage <- renderTable(sim()$coverage)
   output$sim_check <- renderTable({
