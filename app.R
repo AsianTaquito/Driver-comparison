@@ -48,7 +48,8 @@ ui <- page_navbar(
                        options = list(plugins = list("remove_button"),
                                       placeholder = "Tick drivers in the list, or type a name")),
         actionLink("clear", "Clear all"),
-        selectInput("stat", "Statistic", stat_choices, selected = "h2h"),
+        selectizeInput("stat", "Statistics", stat_choices, selected = "h2h", multiple = TRUE,
+                       options = list(plugins = list("remove_button"), placeholder = "Pick one or more statistics")),
         actionButton("go", "Compare drivers", class = "btn-primary btn-lg"),
         helpText("Teammates = drivers entered by the same team in the same chassis in the same race, so ",
                  "privateers in a customer car are not compared with the works team. Head-to-head counts one ",
@@ -62,19 +63,15 @@ ui <- page_navbar(
     card(card_header(textOutput("compare_title")), plotOutput("compare_plot", height = "auto")),
     card(card_header("All statistics: rate (events / races)"), tableOutput("all_stats")),
     card(card_header("Do the rates differ?"),
-         textOutput("equality"), tableOutput("pairwise"),
+         tableOutput("equality"), tableOutput("pairwise"),
          helpText("Pairwise two-proportion tests, Holm-adjusted p-values. These treat every race as independent ",
                   "with one rate per driver; drivers who were teammates share races, so their tests are approximate."))
   ),
 
   nav_panel("Seasons",
     card(
-      layout_columns(
-        col_widths = c(8, 4),
-        selectizeInput("season_stats", "Statistics to plot", stat_choices, selected = "h2h", multiple = TRUE,
-                       options = list(plugins = list("remove_button"), placeholder = "Pick one or more statistics")),
-        radioButtons("season_x", "X axis", c("Calendar year" = "year", "Year of career (1 = debut season)" = "career_year"))
-      ),
+      radioButtons("season_x", "X axis", inline = TRUE,
+                   c("Calendar year" = "year", "Year of career (1 = debut season)" = "career_year")),
       plotOutput("season_plot", height = "auto"))
   ),
 
@@ -86,7 +83,7 @@ ui <- page_navbar(
     layout_sidebar(
       sidebar = sidebar(
         width = 320,
-        helpText("Tests every driver selected on the Choose drivers page, on the statistic and seasons chosen there."),
+        helpText("Tests every driver selected on the Choose drivers page, on each statistic and the seasons chosen there."),
         radioButtons("bench", "Compare each driver with",
                      c("A fixed probability (Binomial)" = "fixed",
                        "A benchmark group of drivers (Beta-Binomial)" = "group")),
@@ -133,7 +130,14 @@ server <- function(input, output, session) {
   })
   in_years <- reactive(filter(obs, year >= input$years[1], year <= input$years[2]))
   sel_obs  <- reactive({ ids <- sel(); filter(in_years(), driverId %in% ids) })  # sel() outside dplyr keeps validate() messages clean
-  stat_obs <- reactive(filter(sel_obs(), stat == input$stat))
+  stats    <- reactive({
+    validate(need(length(input$stat) > 0, "Pick at least one statistic."))
+    input$stat
+  })
+  stat_obs <- reactive({ s <- stats(); filter(sel_obs(), stat %in% s) })
+  panel_of <- function(s) factor(stat_label[s], stat_label[stats()])  # facet label, in the order picked
+  # 50% reference line (equal teammates) for the head-to-head panels among the chosen statistics
+  even_line <- function() tibble(panel = panel_of(intersect(stats(), teammate_stats)))
 
   # Choose drivers -----------------------------------------------------------------------------
   # The "drivers" box holds the selection; the checklist mirrors it for the drivers currently listed.
@@ -174,11 +178,11 @@ server <- function(input, output, session) {
   observeEvent(input$clear, set_drivers(character(0)))
   observeEvent(input$go, nav_select("nav", "Compare"))
 
-  # One row per selected driver for the chosen statistic, in selection order
+  # One row per (chosen statistic, selected driver), in the order picked
   stat_summary <- reactive({
-    s <- stat_obs() %>% group_by(driverId, driver) %>% summarise_rate(conf) %>%
-      arrange(match(driverId, sel()))
-    validate(need(nrow(s) > 0, "No races count for the selected drivers, statistic and seasons."))
+    s <- stat_obs() %>% group_by(stat, driverId, driver) %>% summarise_rate(conf) %>%
+      arrange(match(stat, stats()), match(driverId, sel()))
+    validate(need(nrow(s) > 0, "No races count for the selected drivers, statistics and seasons."))
     s
   })
   dropped <- reactive({
@@ -186,20 +190,25 @@ server <- function(input, output, session) {
     if (length(gone)) paste("No races count for:", paste(driver_list$driver[match(gone, driver_list$driverId)],
                                                        collapse = ", "))
   })
+  n_panel_rows <- function() ceiling(max(1, length(input$stat)) / 2)  # two panels per row
 
   # Compare ------------------------------------------------------------------------------------
-  output$compare_title <- renderText(sprintf("%s, %d-%d", stat_label[[input$stat]], input$years[1], input$years[2]))
+  output$compare_title <- renderText(sprintf("%s, %d-%d",
+    if (length(input$stat) == 1) stat_label[[input$stat]] else "Selected statistics", input$years[1], input$years[2]))
 
   output$compare_plot <- renderPlot({
-    s <- stat_summary()
-    ggplot(s, aes(rate, reorder(driver, rate))) +
-      (if (input$stat %in% teammate_stats) geom_vline(xintercept = 0.5, linetype = "dashed", colour = "grey60")) +
+    s <- stat_summary() %>%
+      mutate(panel = panel_of(stat), driver = factor(driver, rev(unique(driver))))  # same driver order in every panel
+    ggplot(s, aes(rate, driver)) +
+      geom_vline(data = even_line(), aes(xintercept = 0.5), linetype = "dashed", colour = "grey60") +
       geom_pointrange(aes(xmin = lo, xmax = hi), colour = "#2a78d6", linewidth = 0.9, size = 0.7) +
       geom_text(aes(x = hi, label = sprintf("%d/%d", x, n)), hjust = -0.2, size = 4) +
-      scale_x_continuous(labels = pct, expand = expansion(mult = c(0.02, 0.15))) +
+      facet_wrap(~panel, ncol = min(2, length(stats())), scales = "free_x") +
+      scale_x_continuous(labels = pct, expand = expansion(mult = c(0.02, 0.25))) +
       labs(x = NULL, y = NULL,
-           caption = paste(c(sprintf("Point = rate, bar = exact %g%% CI", 100 * conf), dropped()), collapse = ". "))
-  }, height = function() 140 + 45 * length(input$drivers))
+           caption = paste(c(sprintf("Point = rate, bar = exact %g%% CI", 100 * conf), dropped()), collapse = ". ")) +
+      theme(strip.text = element_text(face = "bold", size = 13, hjust = 0))
+  }, height = function() 100 + n_panel_rows() * (60 + 45 * length(input$drivers)))
 
   output$all_stats <- renderTable({
     d <- sel_obs() %>% group_by(driverId, driver, stat) %>% summarise_rate()
@@ -220,69 +229,70 @@ server <- function(input, output, session) {
       select(Statistic, any_of(cols))
   }, na = "-")
 
-  rates_2plus <- reactive({
-    s <- stat_summary()
-    validate(need(nrow(s) >= 2, "Pick at least two drivers to test whether their rates differ."))
-    s
+  # Tests run separately for each statistic
+  by_stat <- reactive({
+    validate(need(length(input$drivers) >= 2, "Pick at least two drivers to test whether their rates differ."))
+    split(stat_summary(), factor(stat_summary()$stat, stats()))
   })
-  output$equality <- renderText({
-    s <- rates_2plus()
-    pooled <- sum(s$x) / sum(s$n)
-    if (pooled %in% c(0, 1)) return("Every driver has the same rate (all 0 or all 1); there is nothing to test.")
-    t <- suppressWarnings(prop.test(s$x, s$n))
-    approx <- min(pooled, 1 - pooled) * min(s$n) < 5
-    sprintf("Chi-square test that all %d drivers share one rate: X² = %.2f, df = %d, p = %s.%s",
-            nrow(s), t$statistic, t$parameter, fmt_p(t$p.value),
-            if (approx) " Some expected counts are below 5, so this p-value is only approximate." else "")
-  })
+  output$equality <- renderTable({
+    bind_rows(lapply(by_stat(), function(s) {
+      pooled <- sum(s$x) / sum(s$n)
+      row <- tibble(Statistic = stat_label[[s$stat[1]]], Drivers = nrow(s))
+      if (nrow(s) < 2) return(mutate(row, Note = "Fewer than two drivers have races for this statistic."))
+      if (pooled %in% c(0, 1)) return(mutate(row, Note = "Every driver has the same rate (all 0 or all 1)."))
+      t <- suppressWarnings(prop.test(s$x, s$n))
+      mutate(row, `Chi-square` = sprintf("%.2f", t$statistic), df = as.integer(t$parameter),
+             p = fmt_p(t$p.value),
+             Note = if (min(pooled, 1 - pooled) * min(s$n) < 5) "Some expected counts are below 5: p is approximate." else NA)
+    })) %>% select(Statistic, Drivers, any_of(c("Chi-square", "df", "p")), Note)
+  }, na = "", caption = "Chi-square test that all drivers share one rate", caption.placement = "top")
   output$pairwise <- renderTable({
-    s <- rates_2plus()
-    req(nrow(s) >= 3, !(sum(s$x) / sum(s$n)) %in% c(0, 1))
-    pw <- suppressWarnings(pairwise.prop.test(s$x, s$n, p.adjust.method = "holm"))$p.value
-    dimnames(pw) <- list(s$driver[-1], s$driver[-nrow(s)])
-    pw[] <- fmt_p(pw)
+    pw <- bind_rows(lapply(by_stat(), function(s) {
+      if (nrow(s) < 3 || (sum(s$x) / sum(s$n)) %in% c(0, 1)) return(NULL)
+      m <- suppressWarnings(pairwise.prop.test(s$x, s$n, p.adjust.method = "holm"))$p.value
+      dimnames(m) <- list(s$driver[-1], s$driver[-nrow(s)])
+      as.data.frame(as.table(m), stringsAsFactors = FALSE) %>%
+        filter(!is.na(Freq)) %>%
+        transmute(Statistic = stat_label[[s$stat[1]]], Driver = Var2, Versus = Var1, `Holm p` = fmt_p(Freq))
+    }))
+    req(nrow(pw) > 0)
     pw
-  }, rownames = TRUE, na = "")
+  }, caption = "Pairwise comparisons (3+ drivers)", caption.placement = "top")
 
   # Seasons ------------------------------------------------------------------------------------
-  # One panel per chosen statistic (its own picker, independent of the sidebar statistic)
+  # One panel per chosen statistic
   output$season_plot <- renderPlot({
-    stats <- input$season_stats
-    validate(need(length(stats) > 0, "Pick at least one statistic to plot."))
-    panels <- stat_label[stats]
-    d <- sel_obs() %>%
-      filter(stat %in% stats) %>%
+    d <- stat_obs() %>%
       group_by(driverId, driver, stat, year) %>%
       summarise_rate(conf) %>%
       left_join(select(driver_list, driverId, first), by = "driverId") %>%
-      mutate(career_year = year - first + 1, panel = factor(stat_label[stat], panels))
+      mutate(career_year = year - first + 1, panel = panel_of(stat))
     validate(need(nrow(d) > 0, "No races count for the selected drivers, statistics and seasons."))
-    even <- tibble(panel = factor(stat_label[intersect(stats, teammate_stats)], panels))  # 50% = equal teammates
     ggplot(d, aes(.data[[input$season_x]], rate, colour = driver)) +
-      geom_hline(data = even, aes(yintercept = 0.5), linetype = "dashed", colour = "grey60") +
+      geom_hline(data = even_line(), aes(yintercept = 0.5), linetype = "dashed", colour = "grey60") +
       geom_line(linewidth = 0.8) +
       geom_point(aes(size = n)) +
-      facet_wrap(~panel, ncol = min(2, length(stats)), scales = "free_y") +
+      facet_wrap(~panel, ncol = min(2, length(stats())), scales = "free_y") +
       scale_size_area(max_size = 5, name = "Races") +
       scale_y_continuous(labels = pct, limits = c(0, NA)) +
       labs(x = NULL, y = NULL, colour = NULL,
            caption = "Point size = races counted that season. One season is ~20 races, so season rates are noisy.") +
       theme(strip.text = element_text(face = "bold", size = 13, hjust = 0))
-  }, height = function() 160 + 380 * ceiling(max(1, length(input$season_stats)) / 2))
+  }, height = function() 160 + 380 * n_panel_rows())
 
   # Teammates ----------------------------------------------------------------------------------
-  output$teammate_title <- renderText(paste(stat_label[[input$stat]], "by teammate",
-    if (!input$stat %in% teammate_stats) "(races where he had exactly one teammate)"))
+  output$teammate_title <- renderText(paste("Results by teammate",
+    if (!all(input$stat %in% teammate_stats)) "(statistics other than head-to-head: races with exactly one teammate)"))
   output$teammates <- renderTable({
     d <- stat_obs() %>% filter(!is.na(tm_driver))
     validate(need(nrow(d) > 0, "No races with a teammate for the selected drivers and seasons."))
     d %>%
-      group_by(driverId, Driver = driver, Team = entrant, Teammate = tm_driver) %>%
+      group_by(driverId, stat, Driver = driver, Team = entrant, Teammate = tm_driver) %>%
       summarise(Seasons = fmt_yrs(year), first = min(year), x = sum(value), n = n(), .groups = "drop") %>%
-      mutate(`Events / races` = sprintf("%d/%d", x, n), Rate = fmt_pct(x / n),
+      mutate(Statistic = stat_label[stat], `Events / races` = sprintf("%d/%d", x, n), Rate = fmt_pct(x / n),
              CI = sprintf("%s to %s", fmt_pct(exact_ci(x, n, conf)$lo), fmt_pct(exact_ci(x, n, conf)$hi))) %>%
-      arrange(match(driverId, sel()), first) %>%
-      select(Driver, Team, Teammate, Seasons, `Events / races`, Rate, CI)
+      arrange(match(driverId, sel()), first, Teammate, match(stat, stats())) %>%
+      select(Driver, Team, Teammate, Seasons, Statistic, `Events / races`, Rate, CI)
   })
 
   # Simulation ---------------------------------------------------------------------------------
@@ -297,33 +307,35 @@ server <- function(input, output, session) {
     if (input$bench == "fixed") {
       validate(need(!is.na(input$p0) && input$p0 >= 0 && input$p0 <= 1, "p0 must be between 0 and 1."))
     } else {
+      st <- stats()
       group <- in_years() %>%
-        filter(stat == input$stat, driverId %in% input$group) %>%
-        group_by(driverId, driver) %>% summarise_rate() %>%
+        filter(stat %in% st, driverId %in% input$group) %>%
+        group_by(stat, driverId, driver) %>% summarise_rate() %>% arrange(match(stat, st), driver) %>%
         filter(n >= input$min_n)
     }
 
     out <- withProgress(message = "Simulating", value = 0, lapply(seq_len(nrow(targets)), function(i) {
       t <- targets[i, ]
+      label <- stat_label[[t$stat]]
       if (input$bench == "fixed") {
         p0 <- input$p0; fit <- NULL; bench_mean <- p0
       } else {
-        g <- filter(group, driverId != t$driverId)
+        g <- filter(group, stat == t$stat, driverId != t$driverId)
         validate(need(nrow(g) >= 2, sprintf(
-          "The benchmark group needs at least 2 drivers (other than %s) with %d+ races on this statistic.",
-          t$driver, input$min_n)))
+          "The benchmark group needs at least 2 drivers (other than %s) with %d+ races on %s.",
+          t$driver, input$min_n, label)))
         fit <- tryCatch(beta_mom(g$rate), error = function(e) validate(need(FALSE, conditionMessage(e))))
         p0 <- NULL; bench_mean <- fit[["mean"]]
       }
       sims    <- simulate_counts(t$n, B, p0, fit)
       cover_x <- rbinom(B, t$n, t$rate)
       covers  <- function(ci) mean(ci$lo <= t$rate & t$rate <= ci$hi)
-      check   <- if (t$rate > 0 && t$rate < 1) model_check(filter(seqs, driverId == t$driverId), B)
-      incProgress(1 / nrow(targets), detail = t$driver)
+      check   <- if (t$rate > 0 && t$rate < 1) model_check(filter(seqs, driverId == t$driverId, stat == t$stat), B)
+      incProgress(1 / nrow(targets), detail = paste(t$driver, "-", label))
 
       list(
         bench = tibble(
-          Driver = t$driver, `Observed` = sprintf("%d/%d (%s)", t$x, t$n, fmt_pct(t$rate)),
+          Driver = t$driver, Statistic = label, `Observed` = sprintf("%d/%d (%s)", t$x, t$n, fmt_pct(t$rate)),
           `Benchmark mean` = fmt_pct(bench_mean),
           `Fitted Beta (alpha, beta)` = if (is.null(fit)) NA else sprintf("%.1f, %.1f", fit[["alpha"]], fit[["beta"]]),
           `Simulated: median (middle 95%)` = sprintf("%s (%s to %s)", fmt_pct(median(sims) / t$n),
@@ -333,19 +345,19 @@ server <- function(input, output, session) {
           p_two_sided = sim_p_two_sided(sims, t$x),
           exact_p = if (is.null(p0)) NA else binom.test(t$x, t$n, p0)$p.value
         ),
-        sims = tibble(driver = t$driver, rate = sims / t$n, observed = t$rate),
-        coverage = tibble(Driver = t$driver, Races = t$n, `Observed rate` = fmt_pct(t$rate),
+        sims = tibble(panel = paste0(t$driver, ": ", label), rate = sims / t$n, observed = t$rate),
+        coverage = tibble(Driver = t$driver, Statistic = label, Races = t$n, `Observed rate` = fmt_pct(t$rate),
                           `Exact (Clopper-Pearson)` = fmt_pct(covers(exact_ci(cover_x, t$n, conf))),
                           Wilson = fmt_pct(covers(wilson_ci(cover_x, t$n, conf)))),
-        check = if (is.null(check)) tibble(Driver = t$driver, check = "Skipped: observed rate is 0 or 1",
+        check = if (is.null(check)) tibble(Driver = t$driver, Statistic = label, check = "Skipped: observed rate is 0 or 1",
                                            small_p_means = NA, observed = NA, sim_lo = NA, sim_hi = NA, p_value = NA)
-                else mutate(check, Driver = t$driver, .before = 1)
+                else mutate(check, Driver = t$driver, Statistic = label, .before = 1)
       )
     }))
 
     pick <- function(k) bind_rows(lapply(out, `[[`, k))
     list(
-      settings = sprintf("%s, %d-%d, %s. B = %s, seed = %s.", stat_label[[input$stat]], input$years[1],
+      settings = sprintf("%s, %d-%d, %s. B = %s, seed = %s.", paste(stat_label[stats()], collapse = "; "), input$years[1],
                          input$years[2],
                          if (input$bench == "fixed") paste("Binomial with p0 =", input$p0)
                          else "Beta-Binomial benchmark group",
@@ -371,24 +383,24 @@ server <- function(input, output, session) {
     s <- sim()$sims
     ggplot(s, aes(rate)) +
       geom_histogram(bins = 40, fill = "grey70", colour = "white") +
-      geom_vline(data = distinct(s, driver, observed), aes(xintercept = observed), colour = "#e34948", linewidth = 1) +
-      facet_wrap(~driver, scales = "free_y") +
+      geom_vline(data = distinct(s, panel, observed), aes(xintercept = observed), colour = "#e34948", linewidth = 1) +
+      facet_wrap(~panel, scales = "free", ncol = 3) +
       scale_x_continuous(labels = pct) +
       labs(x = "Simulated rate over the driver's own number of races", y = "Simulations",
            caption = "Red line = observed rate")
   }, height = function() {
-    n <- tryCatch(length(unique(sim()$sims$driver)), error = function(e) 0)  # 0 before a run or after an error
+    n <- tryCatch(length(unique(sim()$sims$panel)), error = function(e) 0)  # 0 before a run or after an error
     if (n == 0) 1 else 160 + 220 * ceiling(n / 3)
   })
   output$sim_group <- renderTable({
     g <- sim()$group
     req(g)
-    transmute(g, `Benchmark driver` = driver, `Events / races` = sprintf("%d/%d", x, n), Rate = fmt_pct(rate))
+    transmute(g, Statistic = stat_label[stat], `Benchmark driver` = driver, `Events / races` = sprintf("%d/%d", x, n), Rate = fmt_pct(rate))
   })
   output$sim_coverage <- renderTable(sim()$coverage)
   output$sim_check <- renderTable({
     sim()$check %>%
-      transmute(Driver, Check = check, Observed = signif(observed, 3),
+      transmute(Driver, Statistic, Check = check, Observed = signif(observed, 3),
                 `Simulated: middle 95%` = ifelse(is.na(sim_lo), NA, sprintf("%.3g to %.3g", sim_lo, sim_hi)),
                 p = fmt_p(p_value), `A small p means` = small_p_means)
   }, na = "-")
