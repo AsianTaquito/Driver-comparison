@@ -87,9 +87,8 @@ ui <- page_navbar(
           numericInput("p0", "Probability p0", 0.5, min = 0, max = 1, step = 0.01),
           helpText("0.5 = an equal teammate on head-to-head statistics.")),
         conditionalPanel("input.bench == 'teammates'",
-          numericInput("min_n", "Ignore teammates with fewer races than", 20, min = 1, step = 1),
-          helpText("Each driver is compared with his own teammates from the chosen seasons, using their records ",
-                   "over those seasons. A Beta distribution is fitted (method of moments) to the teammates' rates; ",
+          helpText("Each driver is compared with his own teammates from the chosen seasons (those with 20+ races), ",
+                   "using their records over those seasons. A Beta distribution is fitted (method of moments) to the teammates' rates; ",
                    "each repetition draws p from it, then simulates a career as long as the driver's.")),
         numericInput("B", "Repetitions (B)", 10000, min = 1000, max = 50000, step = 1000),
         numericInput("seed", "Seed", 2026),
@@ -118,6 +117,7 @@ ui <- page_navbar(
 
 server <- function(input, output, session) {
   conf     <- 0.95  # every interval is 95%
+  min_mate_races <- 20  # teammates with fewer races are left out of the benchmark: tiny samples swamp the Beta fit
   sel      <- reactive({
     validate(need(length(input$drivers) > 0, "Pick at least one driver."))
     input$drivers
@@ -271,7 +271,6 @@ server <- function(input, output, session) {
     if (input$bench == "fixed") {
       validate(need(!is.na(input$p0) && input$p0 >= 0 && input$p0 <= 1, "p0 must be between 0 and 1."))
     } else {
-      validate(need(!is.na(input$min_n) && input$min_n >= 1, "Enter a minimum number of races of 1 or more."))
       ids <- sel(); st <- stats()
       mates <- pairs %>%  # every teammate of each tested driver in the chosen seasons
         filter(paired, driverId %in% ids, year >= input$years[1], year <= input$years[2]) %>%
@@ -279,7 +278,7 @@ server <- function(input, output, session) {
       mate_rates <- in_years() %>%
         filter(stat %in% st, driverId %in% mates$tm_driverId) %>%
         group_by(stat, driverId, driver) %>% summarise_rate() %>%
-        filter(n >= input$min_n)
+        filter(n >= min_mate_races)
     }
 
     out <- withProgress(message = "Simulating", value = 0, lapply(seq_len(nrow(targets)), function(i) {
@@ -290,7 +289,7 @@ server <- function(input, output, session) {
       } else {
         g <- filter(mate_rates, stat == t$stat, driverId %in% mates$tm_driverId[mates$driverId == t$driverId])
         if (nrow(g) < 2) return(list(skip = sprintf("%s (%s): fewer than 2 teammates with %d+ races",
-                                                    t$driver, label, input$min_n)))
+                                                    t$driver, label, min_mate_races)))
         fit <- tryCatch(beta_mom(g$rate), error = function(e) NULL)
         if (is.null(fit)) return(list(skip = sprintf("%s (%s): teammates' rates too spread out to fit",
                                                      t$driver, label)))
