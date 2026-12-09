@@ -60,12 +60,8 @@ ui <- page_navbar(
   ),
 
   nav_panel("Compare",
-    card(card_header(textOutput("compare_title")), plotOutput("compare_plot", height = "auto")),
-    card(card_header("All statistics: rate (events / races)"), tableOutput("all_stats")),
-    card(card_header("Do the rates differ?"),
-         tableOutput("equality"), tableOutput("pairwise"),
-         helpText("Pairwise two-proportion tests, Holm-adjusted p-values. These treat every race as independent ",
-                  "with one rate per driver; drivers who were teammates share races, so their tests are approximate."))
+    card(card_header(textOutput("compare_title")), plotOutput("compare_plot", height = "auto"), uiOutput("era_notes")),
+    card(card_header("All statistics: rate (events / races)"), tableOutput("all_stats"))
   ),
 
   nav_panel("Seasons",
@@ -229,35 +225,32 @@ server <- function(input, output, session) {
       select(Statistic, any_of(cols))
   }, na = "-")
 
-  # Tests run separately for each statistic
-  by_stat <- reactive({
-    validate(need(length(input$drivers) >= 2, "Pick at least two drivers to test whether their rates differ."))
-    split(stat_summary(), factor(stat_summary()$stat, stats()))
-  })
-  output$equality <- renderTable({
-    bind_rows(lapply(by_stat(), function(s) {
-      pooled <- sum(s$x) / sum(s$n)
-      row <- tibble(Statistic = stat_label[[s$stat[1]]], Drivers = nrow(s))
-      if (nrow(s) < 2) return(mutate(row, Note = "Fewer than two drivers have races for this statistic."))
-      if (pooled %in% c(0, 1)) return(mutate(row, Note = "Every driver has the same rate (all 0 or all 1)."))
-      t <- suppressWarnings(prop.test(s$x, s$n))
-      mutate(row, `Chi-square` = sprintf("%.2f", t$statistic), df = as.integer(t$parameter),
-             p = fmt_p(t$p.value),
-             Note = if (min(pooled, 1 - pooled) * min(s$n) < 5) "Some expected counts are below 5: p is approximate." else NA)
-    })) %>% select(Statistic, Drivers, any_of(c("Chi-square", "df", "p")), Note)
-  }, na = "", caption = "Chi-square test that all drivers share one rate", caption.placement = "top")
-  output$pairwise <- renderTable({
-    pw <- bind_rows(lapply(by_stat(), function(s) {
-      if (nrow(s) < 3 || (sum(s$x) / sum(s$n)) %in% c(0, 1)) return(NULL)
-      m <- suppressWarnings(pairwise.prop.test(s$x, s$n, p.adjust.method = "holm"))$p.value
-      dimnames(m) <- list(s$driver[-1], s$driver[-nrow(s)])
-      as.data.frame(as.table(m), stringsAsFactors = FALSE) %>%
-        filter(!is.na(Freq)) %>%
-        transmute(Statistic = stat_label[[s$stat[1]]], Driver = Var2, Versus = Var1, `Holm p` = fmt_p(Freq))
+  # Plain-language notes for pairs of drivers who never raced at the same time (within the chosen seasons).
+  # "Clear" = two-proportion test p < 0.05 after a Holm adjustment over every note shown.
+  output$era_notes <- renderUI({
+    s <- stat_summary()
+    span <- sel_obs() %>% group_by(driverId) %>% summarise(from = min(year), to = max(year))
+    s <- left_join(s, span, by = "driverId")
+    notes <- bind_rows(lapply(split(s, s$stat), function(d) {
+      if (nrow(d) < 2) return(NULL)
+      ij <- combn(nrow(d), 2)
+      bind_rows(lapply(seq_len(ncol(ij)), function(k) {
+        p <- d[ij[, k], ] %>% arrange(desc(rate))
+        if (p$to[1] >= p$from[2] && p$to[2] >= p$from[1]) return(NULL)  # careers overlap: same era
+        test <- if (sum(p$x) %in% c(0, sum(p$n))) NA else suppressWarnings(prop.test(p$x, p$n)$p.value)
+        tibble(stat = p$stat[1], a = p$driver[1], b = p$driver[2], ra = p$rate[1], rb = p$rate[2], p = test)
+      }))
     }))
-    req(nrow(pw) > 0)
-    pw
-  }, caption = "Pairwise comparisons (3+ drivers)", caption.placement = "top")
+    if (nrow(notes) == 0) return(NULL)
+    per100 <- function(r) ifelse(r > 0 & r < 0.005, "under 1", as.character(round(100 * r)))
+    notes <- arrange(notes, match(stat, stats()))
+    clear <- !is.na(notes$p) & p.adjust(notes$p, "holm") < 0.05
+    text <- sprintf("%s: %s %s per 100 races, %s %s. %s", stat_label[notes$stat], notes$a, per100(notes$ra),
+                    notes$b, per100(notes$rb),
+                    ifelse(clear, "A clear gap, too big to be luck.", "Too close to call; the gap could be luck."))
+    tagList(tags$p(class = "mb-1 mt-2", tags$strong("Drivers from different eras")),
+            tags$ul(class = "mb-0", lapply(text, tags$li)))
+  })
 
   # Seasons ------------------------------------------------------------------------------------
   # One panel per chosen statistic
