@@ -2,14 +2,14 @@
 # One set of definitions for every driver and season: non-starts are excluded, DNQ/DSQ count as DNFs, and a
 # retirement is a head-to-head loss. Teammates are drivers entered by the same entrant (team) in the same
 # chassis in the same race, so privateers in a customer car are never paired with the works team.
-# Every statistic is a 0/1 outcome per race entry, so one set of tools (exact CI, Binomial / Beta-Binomial
-# simulation, model checks) works for all of them. Run `Rscript prep.R` to self-check.
+# Every statistic is a 0/1 outcome per race entry, so one tool (a rate with an exact CI) works for all of them.
+# Run `Rscript prep.R` to self-check.
 library(readr)
 library(dplyr)
 library(tidyr)
 
 data_dir <- "../data/f1db" 
-files    <- paste0("f1db-", c("races-race-results", "seasons-entrants-drivers", "drivers", "races", "entrants", "constructors"), ".csv")
+files    <- paste0("f1db-", c("races-race-results", "seasons-entrants-drivers", "drivers", "races", "entrants", "constructors", "circuits"), ".csv")
 missing  <- files[!file.exists(file.path(data_dir, files))]
 if (length(missing) > 0) {
   stop("Missing data file(s) in ", data_dir, ": ", paste(missing, collapse = ", "),
@@ -23,6 +23,7 @@ drivers         <- read_f1("drivers")
 races           <- read_f1("races")
 entrants        <- read_f1("entrants")
 constructors    <- read_f1("constructors")
+circuits        <- read_f1("circuits")
 
 # Result classes
 single_car <- "^(fatal )?accident( damage)?$|^spun off$|^spin$"
@@ -159,90 +160,20 @@ driver_teams <- valid %>%
   distinct(driverId, constructorId) %>%
   inner_join(select(constructors, constructorId = id, team = name), by = "constructorId") %>%
   distinct(driverId, team)
+# Circuit of every race, by name, for the Circuits tab
+race_circuit <- races %>%
+  inner_join(select(circuits, circuitId = id, circuit = name), by = "circuitId") %>%
+  select(raceId = id, circuit)
 
 # Statistics helpers 
 exact_ci <- function(x, n, conf = 0.95) {
   a <- (1 - conf) / 2
   list(lo = qbeta(a, x, n - x + 1), hi = qbeta(1 - a, x + 1, n - x))
 }
-wilson_ci <- function(x, n, conf = 0.95) {
-  z <- qnorm(1 - (1 - conf) / 2)
-  p <- x / n
-  centre <- (p + z^2 / (2 * n)) / (1 + z^2 / n)
-  half   <- z * sqrt(p * (1 - p) / n + z^2 / (4 * n^2)) / (1 + z^2 / n)
-  list(lo = centre - half, hi = centre + half)
-}
 summarise_rate <- function(grouped, conf = 0.95) {
   grouped %>%
     summarise(x = sum(value), n = n(), .groups = "drop") %>%
     mutate(rate = x / n, lo = exact_ci(x, n, conf)$lo, hi = exact_ci(x, n, conf)$hi)
-}
-sim_p_two_sided <- function(sim, obs) {
-  lower <- (sum(sim <= obs) + 1) / (length(sim) + 1)
-  upper <- (sum(sim >= obs) + 1) / (length(sim) + 1)
-  min(1, 2 * min(lower, upper))
-}
-
-# Beta fit
-# All 0s or all 1s gives a point mass. Bounds keep alpha and beta in exp(-8)..exp(12); the upper end means "no
-# spread between drivers beyond chance".
-beta_fit <- function(x, n) {
-  m <- sum(x) / sum(n)
-  if (m %in% c(0, 1)) return(c(alpha = Inf, beta = Inf, mean = m))
-  nll <- function(par) -sum(lbeta(x + exp(par[1]), n - x + exp(par[2])) - lbeta(exp(par[1]), exp(par[2])))
-  o <- optim(log(10 * c(m, 1 - m)), nll, method = "L-BFGS-B", lower = -8, upper = 12)
-  a <- exp(o$par[1]); b <- exp(o$par[2])
-  c(alpha = a, beta = b, mean = a / (a + b))
-}
-
-# Simulated event counts over n races: Binomial(n, p0) if p0 is given, else Beta-Binomial from `fit`
-simulate_counts <- function(n, B, p0 = NULL, fit = NULL) {
-  p <- if (!is.null(p0)) p0
-       else if (is.infinite(fit[["alpha"]])) fit[["mean"]]
-       else rbeta(B, fit[["alpha"]], fit[["beta"]])
-  rbinom(B, n, p)
-}
-
-# Binomial model checks for one driver's 0/1 sequence
-longest_streak <- function(b, val) { r <- rle(b); max(0, r$lengths[r$values == val]) }
-count_runs     <- function(b) length(rle(b)$lengths)
-model_check <- function(d, B) {
-  v <- d$value; n <- length(v); p <- mean(v)
-  na_row <- c(observed = NA, sim_lo = NA, sim_hi = NA, p_value = NA)
-
-  # Constant p across teammates (simulated chi-square p-value)
-  ok <- !is.na(d$tm_driver)
-  chi <- if (length(unique(d$tm_driver[ok])) >= 2 && length(unique(v[ok])) == 2) {
-    t <- chisq.test(table(d$tm_driver[ok], v[ok]), simulate.p.value = TRUE, B = B)
-    c(observed = unname(t$statistic), sim_lo = NA, sim_hi = NA, p_value = t$p.value)
-  } else na_row
-
-  # Constant p across seasons: overdispersion of season rates
-  seasons <- d %>% group_by(year) %>% summarise(n = n(), x = sum(value))
-  season <- if (nrow(seasons) >= 2) {
-    obs_var <- var(seasons$x / seasons$n)
-    sim_var <- replicate(B, var(rbinom(nrow(seasons), seasons$n, p) / seasons$n))
-    c(observed = obs_var, quantile(sim_var, c(0.025, 0.975), names = FALSE) |> setNames(c("sim_lo", "sim_hi")),
-      p_value = mean(sim_var >= obs_var))
-  } else na_row
-
-  # Independence: streaks and runs against independent Bernoulli(p) sequences
-  sim  <- matrix(rbinom(n * B, 1, p), nrow = n)
-  test <- function(stat_fn, obs, upper) {
-    s <- apply(sim, 2, stat_fn)
-    c(observed = obs, quantile(s, c(0.025, 0.975), names = FALSE) |> setNames(c("sim_lo", "sim_hi")),
-      p_value = if (upper) mean(s >= obs) else mean(s <= obs))
-  }
-  tibble(
-    check = c("Homogeneity of rate across teammates (chi-square)", "Variance of season rates",
-              "Longest streak of 1s", "Longest streak of 0s", "Number of runs"),
-    small_p_means = c("rate differs by teammate", "more spread than Binomial (overdispersion)",
-                      "1s cluster", "0s cluster", "fewer runs than chance (clustering)"),
-    as_tibble(rbind(chi, season,
-                    test(function(b) longest_streak(b, 1), longest_streak(v, 1), TRUE),
-                    test(function(b) longest_streak(b, 0), longest_streak(v, 0), TRUE),
-                    test(count_runs, count_runs(v), FALSE)))
-  )
 }
 
 # Self-check against F1DB v2026.23.0
@@ -260,12 +191,8 @@ if (sys.nframe() == 0) {
   arg57 <- pairs %>% filter(year == 1957, round == 1, driverId == "juan-manuel-fangio", paired)
   stopifnot(setequal(arg57$tm_driverId, c("jean-behra", "carlos-menditeguy", "stirling-moss")))
 
-  # Beta fit: recovers a known Beta(30, 20) from simulated careers, and one-race drivers don't break it
-  set.seed(1)
-  n <- rep(c(150, 1), c(40, 10)); x <- rbinom(50, n, rbeta(50, 30, 20))
-  fit <- beta_fit(x, n)
-  stopifnot(abs(fit[["mean"]] - 0.6) < 0.03, fit[["alpha"]] + fit[["beta"]] > 15, fit[["alpha"]] + fit[["beta"]] < 150,
-            beta_fit(c(0, 0), c(5, 1))[["mean"]] == 0)
+  # Every race has a known circuit
+  stopifnot(nrow(race_circuit) == nrow(races))
   cat("prep.R self-check passed:", nrow(driver_list), "drivers,", nrow(obs), "observations,",
       sum(is.na(valid$entrantId)), "entries without a known entrant
 ")

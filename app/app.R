@@ -1,4 +1,4 @@
-# F1 driver comparison: compare any drivers on any statistic, with a customizable simulation.
+# F1 driver comparison: compare any drivers on any statistic, overall, by season, by teammate and by circuit.
 # Run from the project folder:  shiny::runApp("app")
 library(shiny)
 library(bslib)
@@ -31,7 +31,6 @@ teammate_stats <- c("h2h", "sens", "grid")
 yr <- range(obs$year)
 
 segmented   <- function(...) div(class = "segmented", radioButtons(..., inline = TRUE))
-choice_list <- function(...) div(class = "choice-list", radioButtons(...))
 more        <- function(summary, ...) tags$details(class = "more", tags$summary(summary), ...)
 # Dropdowns open at the top level of the page, so no panel or slider can cover or clip them
 pick_opts   <- function(placeholder) list(plugins = list("remove_button"), placeholder = placeholder, dropdownParent = "body")
@@ -107,44 +106,15 @@ ui <- page_navbar(
     card(card_header(textOutput("teammate_title")), tableOutput("teammates"))
   ),
 
-  nav_panel("Simulation",
-    layout_sidebar(
-      sidebar = sidebar(
-        title = "Settings", width = 330, bg = "#ffffff",
-        helpText("Tests every driver selected on the Choose drivers page, on each statistic and the seasons chosen there."),
-        choice_list("bench", "Compare each driver with",
-                    c("His teammates (Beta-Binomial)" = "teammates",
-                      "A fixed probability (Binomial)" = "fixed")),
-        conditionalPanel("input.bench == 'fixed'",
-          numericInput("p0", "Probability p0", 0.5, min = 0, max = 1, step = 0.01),
-          helpText("0.5 = an equal teammate on head-to-head statistics.")),
-        conditionalPanel("input.bench == 'teammates'",
-          choice_list("mates", "Teammates to include", c("All teammates" = "all", "Only teammates with at least" = "min")),
-          conditionalPanel("input.mates == 'min'",
-            numericInput("min_n", NULL, 20, min = 1, step = 1), helpText("races in the chosen seasons.")),
-          helpText("Each driver is measured against his teammates in the chosen seasons. Every run ",
-                   "picks a rate from the teammates' spread and simulates a career as long as the longest selected one.")),
-        layout_columns(col_widths = c(6, 6), gap = ".75rem",
-          numericInput("B", "Repetitions (B)", 10000, min = 1000, max = 50000, step = 1000),
-          numericInput("seed", "Seed", 2026)),
-        actionButton("run", "Run simulation", class = "btn-primary btn-go w-100")
-      ),
-      navset_card_pill(
-        nav_panel("Benchmark",
-          textOutput("sim_settings"),
-          tableOutput("sim_table"),
-          plotOutput("sim_plot", height = "auto"),
-          tableOutput("sim_group")),
-        nav_panel("Interval coverage",
-          helpText("Each repetition replays the driver's career with p = his observed rate and rebuilds the CI. ",
-                   "Coverage = share of replays whose interval contains that p (nominal = 95%)."),
-          tableOutput("sim_coverage")),
-        nav_panel("Model check",
-          helpText("Is a single Binomial(n, p) a fair model for each driver? Observed values against ",
-                   "simulated independent races with his observed p. Small p-values flag a violation."),
-          tableOutput("sim_check"))
-      )
-    )
+  nav_panel("Circuits",
+    card(
+      card_header(class = "header-with-control", "By circuit",
+        div(class = "header-controls",
+          tagAppendAttributes(selectInput("circ_stat", NULL, choices = NULL, selectize = FALSE),
+                              .cssSelector = "select", `aria-label` = "Statistic"),
+          segmented("circ_set", NULL, c("Raced by all" = "shared", "All circuits" = "all")))),
+      plotOutput("circ_plot", height = "auto")),
+    card(card_header("Circuit by circuit", tags$small("rate (events / races)")), tableOutput("circ_table"))
   ),
   nav_spacer(),
   nav_item(tags$a(class = "credit", "Data: F1DB (CC BY 4.0)", href = "https://github.com/f1db/f1db", target = "_blank"))
@@ -318,125 +288,56 @@ server <- function(input, output, session) {
       select(Driver, Team, Teammate, Seasons, Statistic, `Events / races`, Rate, CI)
   })
 
-  # Simulation 
-  sim <- eventReactive(input$run, {
-    B <- as.integer(input$B)
-    validate(need(!is.na(B) && B >= 100 && B <= 50000, "Repetitions must be between 100 and 50,000."),
-             need(!is.na(input$seed), "Enter a seed."))
-    set.seed(input$seed)
-    targets <- stat_summary()
-    seqs    <- stat_obs() %>% arrange(date)
+  # Circuits
+  # The statistic menu offers the statistics chosen on the Choose drivers page, keeping the current pick if it is still there
+  observeEvent(input$stat, {
+    s   <- input$stat
+    cur <- isolate(input$circ_stat)
+    updateSelectInput(session, "circ_stat", choices = setNames(s, stat_label[s]),
+                      selected = if (isTruthy(cur) && cur %in% s) cur else s[1])
+  }, ignoreNULL = FALSE)
 
-    if (input$bench == "fixed") {
-      validate(need(!is.na(input$p0) && input$p0 >= 0 && input$p0 <= 1, "p0 must be between 0 and 1."))
-    } else {
-      min_n <- if (input$mates == "min") input$min_n else 1
-      validate(need(!is.na(min_n) && min_n >= 1, "Enter a minimum number of races of 1 or more."))
-      ids <- sel(); st <- stats()
-      mates <- pairs %>%  # every teammate of each tested driver in the chosen seasons
-        filter(paired, driverId %in% ids, year >= input$years[1], year <= input$years[2]) %>%
-        distinct(driverId, tm_driverId)
-      mate_rates <- in_years() %>%
-        filter(stat %in% st, driverId %in% mates$tm_driverId) %>%
-        group_by(stat, driverId, driver) %>% summarise_rate() %>%
-        filter(n >= min_n)
+  # One row per (circuit, driver): the driver's rate at that circuit, circuits ordered by races (most first)
+  circ <- reactive({
+    st <- input$circ_stat
+    validate(need(isTruthy(st) && st %in% stats(), "Pick a statistic on the Choose drivers page."))
+    d <- stat_obs() %>%
+      filter(stat == st) %>%
+      inner_join(race_circuit, by = "raceId") %>%
+      group_by(circuit, driverId, driver) %>%
+      summarise_rate(conf)
+    if (input$circ_set == "shared") {
+      k <- n_distinct(d$driverId)  # drivers with any races on this statistic
+      d <- d %>% group_by(circuit) %>% filter(n_distinct(driverId) == k) %>% ungroup()
     }
-
-    out <- withProgress(message = "Simulating", value = 0, lapply(seq_len(nrow(targets)), function(i) {
-      t <- targets[i, ]
-      label <- stat_label[[t$stat]]
-      if (input$bench == "fixed") {
-        p0 <- input$p0; fit <- NULL; bench_mean <- p0
-      } else {
-        g <- filter(mate_rates, stat == t$stat, driverId %in% mates$tm_driverId[mates$driverId == t$driverId])
-        if (nrow(g) < 2) return(list(skip = sprintf("%s (%s): fewer than 2 teammates%s", t$driver, label,
-                                                    if (min_n > 1) sprintf(" with %d+ races", min_n) else "")))
-        fit <- beta_fit(g$x, g$n)
-        p0 <- NULL; bench_mean <- fit[["mean"]]
-      }
-      N       <- max(targets$n[targets$stat == t$stat])  # longest selected career on this statistic
-      sims    <- simulate_counts(N, B, p0, fit) / N       # simulated rates
-      cover_x <- rbinom(B, t$n, t$rate)
-      covers  <- function(ci) mean(ci$lo <= t$rate & t$rate <= ci$hi)
-      check   <- if (t$rate > 0 && t$rate < 1) model_check(filter(seqs, driverId == t$driverId, stat == t$stat), B)
-      incProgress(1 / nrow(targets), detail = paste(t$driver, "-", label))
-
-      list(
-        group = if (is.null(p0)) mutate(g, Tested = t$driver, label = label),
-        bench = tibble(
-          Driver = t$driver, Statistic = label, `Observed` = sprintf("%d/%d (%s)", t$x, t$n, fmt_pct(t$rate)),
-          `Benchmark mean` = fmt_pct(bench_mean),
-          `Fitted Beta (alpha, beta)` = if (is.null(fit)) NA else sprintf("%.1f, %.1f", fit[["alpha"]], fit[["beta"]]),
-          `Races simulated` = N,
-          `Simulated: median (middle 95%)` = sprintf("%s (%s to %s)", fmt_pct(median(sims)),
-                                                     fmt_pct(quantile(sims, 0.025)), fmt_pct(quantile(sims, 0.975))),
-          `Share of simulations at or below observed` = fmt_pct(mean(sims <= t$rate)),
-          p_two_sided = sim_p_two_sided(sims, t$rate),
-          exact_p = if (is.null(p0)) NA else binom.test(t$x, t$n, p0)$p.value
-        ),
-        sims = tibble(panel = paste0(t$driver, ": ", label), rate = sims, observed = t$rate),
-        coverage = tibble(Driver = t$driver, Statistic = label, Races = t$n, `Observed rate` = fmt_pct(t$rate),
-                          `Exact (Clopper-Pearson)` = fmt_pct(covers(exact_ci(cover_x, t$n, conf))),
-                          Wilson = fmt_pct(covers(wilson_ci(cover_x, t$n, conf)))),
-        check = if (is.null(check)) tibble(Driver = t$driver, Statistic = label, check = "Skipped: observed rate is 0 or 1",
-                                           small_p_means = NA, observed = NA, sim_lo = NA, sim_hi = NA, p_value = NA)
-                else mutate(check, Driver = t$driver, Statistic = label, .before = 1)
-      )
-    }))
-
-    pick <- function(k) bind_rows(lapply(out, `[[`, k))
-    skipped <- unlist(lapply(out, `[[`, "skip"))
-    validate(need(length(skipped) < length(out), paste0("Nothing to simulate. ", paste(skipped, collapse = "; "), ".")))
-    list(
-      settings = paste0(sprintf("%s, %d-%d, %s. B = %s, seed = %s.", paste(stat_label[stats()], collapse = "; "),
-                                input$years[1], input$years[2],
-                                if (input$bench == "fixed") paste("Binomial with p0 =", input$p0)
-                                else paste("Beta-Binomial fitted to each driver's teammates",
-                                           if (input$mates == "min") sprintf("(%d+ races)", input$min_n) else "(all)"),
-                                format(B, big.mark = ","), input$seed),
-                        if (length(skipped)) paste0(" Skipped: ", paste(skipped, collapse = "; "), ".")),
-      bench = pick("bench") %>%
-        mutate(`Two-sided p` = fmt_p(p_two_sided), `Holm p` = fmt_p(p.adjust(p_two_sided, "holm")),
-               `Exact binomial p` = fmt_p(exact_p)) %>%
-        select(-p_two_sided, -exact_p) %>%
-        select(where(~ !all(is.na(.x)))),
-      sims = pick("sims"),
-      coverage = pick("coverage"),
-      check = pick("check"),
-      group = pick("group")
-    )
+    validate(need(nrow(d) > 0, "These drivers never raced at the same circuit in the chosen seasons. Switch to All circuits."))
+    ord <- d %>% group_by(circuit) %>% summarise(n = sum(n)) %>% arrange(desc(n), circuit) %>% pull(circuit)
+    mutate(d, circuit = factor(circuit, ord))
   })
 
-  output$sim_settings <- renderText({
-    validate(need(input$run > 0, "Choose the settings and press Run simulation."))
-    paste("Settings used:", sim()$settings)
-  })
-  output$sim_table <- renderTable(sim()$bench, na = "-")
-  output$sim_plot <- renderPlot({
-    s <- sim()$sims
-    ggplot(s, aes(rate)) +
-      geom_histogram(bins = 40, fill = "#c9ced6", colour = "white") +
-      geom_vline(data = distinct(s, panel, observed), aes(xintercept = observed), colour = accent, linewidth = 1) +
-      facet_wrap(~panel, scales = "free", ncol = 3) +
-      scale_x_continuous(labels = pct) +
-      labs(x = "Simulated rate over the longest selected career", y = "Simulations",
-           caption = "Red line = observed rate")
+  output$circ_plot <- renderPlot({
+    d <- circ() %>% mutate(circuit = factor(circuit, rev(levels(circuit))))  # most-raced circuit at the top
+    ggplot(d, aes(rate, circuit, colour = driver)) +
+      { if (input$circ_stat %in% teammate_stats) geom_vline(xintercept = 0.5, linetype = "dashed", colour = "#b5bac3") } +
+      geom_point(aes(size = n), position = position_dodge(width = 0.6, orientation = "y")) +
+      scale_colour_manual(values = sel_cols(), breaks = names(sel_cols())) +
+      scale_size_area(max_size = 5, name = "Races") +
+      scale_x_continuous(labels = pct, limits = c(0, NA)) +
+      labs(x = stat_label[[input$circ_stat]], y = NULL, colour = NULL,
+           caption = "Point size = races at that circuit. Most circuits see a driver only a handful of times, so these rates are noisy.")
   }, height = function() {
-    n <- tryCatch(length(unique(sim()$sims$panel)), error = function(e) 0)  # 0 before a run or after an error
-    if (n == 0) 1 else 160 + 220 * ceiling(n / 3)
+    k <- tryCatch(nlevels(circ()$circuit), error = function(e) 0)  # 0 while a message is shown instead
+    if (k == 0) 1 else 160 + k * max(26, 10 * length(input$drivers))
   })
-  output$sim_group <- renderTable({
-    g <- sim()$group
-    req(nrow(g) > 0)
-    transmute(g, Driver = Tested, Statistic = label, `Teammate (benchmark)` = driver,
-              `Events / races` = sprintf("%d/%d", x, n), Rate = fmt_pct(rate))
-  })
-  output$sim_coverage <- renderTable(sim()$coverage)
-  output$sim_check <- renderTable({
-    sim()$check %>%
-      transmute(Driver, Statistic, Check = check, Observed = signif(observed, 3),
-                `Simulated: middle 95%` = ifelse(is.na(sim_lo), NA, sprintf("%.3g to %.3g", sim_lo, sim_hi)),
-                p = fmt_p(p_value), `A small p means` = small_p_means)
+
+  output$circ_table <- renderTable({
+    d <- circ()
+    d %>%
+      transmute(Circuit = circuit, driver, cell = sprintf("%.1f%% (%d/%d)", 100 * rate, x, n)) %>%
+      pivot_wider(names_from = driver, values_from = cell) %>%
+      arrange(Circuit) %>%
+      mutate(Circuit = as.character(Circuit)) %>%
+      select(Circuit, any_of(names(sel_cols())))
   }, na = "-")
 }
 

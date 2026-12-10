@@ -46,14 +46,13 @@ h1, h2, .panel-title { font-family: var(--condensed); }
 .page-title p { color: var(--ink-2); margin: .3rem 0 0; font-size: 1.05rem; }
 
 /* Panels */
-.card, .bslib-sidebar-layout { border: 1px solid var(--hair); border-radius: var(--r-panel); box-shadow: none; }
+.card { border: 1px solid var(--hair); border-radius: var(--r-panel); box-shadow: none; }
 .card-header { background: none; border-bottom: 1px solid var(--hair); padding: 1rem 1.25rem;
                font-family: var(--condensed); font-weight: 600; font-size: 1.3rem; }
 .card-header small { font-family: var(--bs-body-font-family); font-size: .85rem; font-weight: 400;
                      color: var(--ink-2); margin-left: .5rem; }
 .header-with-control { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .panel-title { font-weight: 700; font-size: 1.6rem; margin: 0 0 .25rem; }
-.sidebar-title { font-family: var(--condensed); font-weight: 700; font-size: 1.4rem; }
 
 /* Controls */
 .control-label { font-weight: 600; font-size: .9rem; margin-bottom: .35rem; }
@@ -86,22 +85,6 @@ h1, h2, .panel-title { font-family: var(--condensed); }
 .segmented .radio-inline input:checked + span { background: var(--surface); color: var(--ink);
                                                 box-shadow: 0 1px 3px rgba(21, 23, 28, .14); }
 .segmented .radio-inline input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
-
-/* Grouped choice list (vertical radio buttons) */
-.choice-list .shiny-options-group { border: 1px solid var(--hair); border-radius: var(--r-ctl); overflow: hidden; }
-.choice-list .radio { margin: 0; border-bottom: 1px solid var(--hair); }
-.choice-list .radio:last-child { border-bottom: 0; }
-.choice-list .radio label { display: flex; align-items: center; justify-content: space-between; gap: .75rem;
-                            width: 100%; padding: .7rem .9rem !important; cursor: pointer; }
-.choice-list .radio input { order: 2; flex: none; appearance: none; -webkit-appearance: none;
-                            position: static !important; margin: 0 !important; width: 1.1rem; height: 1.1rem;
-                            border: 0; border-radius: 0; background: none; }
-.choice-list .radio input:checked {
-  background: center / contain no-repeat
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b2ff2' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 12.5 5 5L20 6.5'/%3E%3C/svg%3E");
-}
-.choice-list .radio:has(input:checked) { background: var(--accent-soft); }
-.choice-list .radio:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* Disclosure ("More filters", "How teammates are counted") */
 details.more > summary { display: inline-flex; align-items: center; gap: .5rem; padding: .45rem 0;
@@ -188,13 +171,14 @@ details.more[open] > summary { margin-bottom: .5rem; }
 .ctx-meta { color: var(--ink-2); margin-left: .5rem; }
 .ctx-empty { color: var(--ink-2); }
 
-/* Sub-tabs inside the simulation card, as a segmented control */
-.card-header .nav-pills { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--paper);
-                          border-radius: 999px; }
-.card-header .nav-pills .nav-link { font-family: var(--bs-body-font-family); font-size: .95rem; font-weight: 500;
-                                    color: var(--ink-2); border-radius: 999px; padding: .35rem 1rem; }
-.card-header .nav-pills .nav-link.active { background: var(--surface); color: var(--ink);
-                                           box-shadow: 0 1px 3px rgba(21, 23, 28, .14); }
+/* Circuits header: statistic menu + switch */
+.header-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.header-controls .form-group { margin: 0; width: auto !important; }
+.header-controls select { min-height: 38px; padding: .35rem 2.25rem .35rem 1rem; border-radius: 999px;
+                          border-color: var(--hair); font-family: var(--bs-body-font-family); font-size: .95rem;
+                          font-weight: 500; cursor: pointer; appearance: none; -webkit-appearance: none;
+                          background: var(--surface) no-repeat right .9rem center / .75rem
+                            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235d6470' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
 
 /* Tables */
 .shiny-html-output:has(> table) { overflow-x: auto; }
