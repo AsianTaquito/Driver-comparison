@@ -8,7 +8,7 @@ library(readr)
 library(dplyr)
 library(tidyr)
 
-data_dir <- "data/f1db"
+data_dir <- "../data/f1db" 
 files    <- paste0("f1db-", c("races-race-results", "seasons-entrants-drivers", "drivers", "races", "entrants"), ".csv")
 missing  <- files[!file.exists(file.path(data_dir, files))]
 if (length(missing) > 0) {

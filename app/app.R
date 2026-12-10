@@ -1,5 +1,5 @@
 # F1 driver comparison: compare any drivers on any statistic, with a customizable simulation.
-# Run from the project folder:  shiny::runApp()
+# Run from the project folder:  shiny::runApp("app")
 library(shiny)
 library(bslib)
 library(ggplot2)
