@@ -111,12 +111,26 @@ details.more[open] > summary { margin-bottom: .5rem; }
 #pick .checkbox { margin: 0; border-bottom: 1px solid var(--hair); }
 #pick .checkbox label { display: flex; align-items: center; gap: 1rem; width: 100%; padding: .7rem 1.25rem !important;
                         cursor: pointer; }
-#pick .checkbox label > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* Columns: name over years + wins + championships | nationality.*/
+#pick .checkbox label > span { flex: 1; min-width: 0; display: grid; align-items: center; column-gap: 1.25rem;
+                               grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); }  
 #pick .checkbox:hover { background: var(--row-hover); }
 #pick .checkbox:has(input:checked) { background: var(--accent-soft); }
-#pick .dn { font-weight: 600; font-size: 1.05rem; }
-#pick .dm { display: flex; flex-wrap: wrap; gap: .1rem 1rem; color: var(--ink-2); font-size: .875rem; }
-#pick .feat { color: var(--accent); font-weight: 500; }
+#pick .who { display: flex; flex-direction: column; min-width: 0; }
+#pick .dn { font-weight: 600; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#pick .dy { display: flex; gap: 1rem; font-variant-numeric: tabular-nums; }
+/* years and wins take fixed widths (even when empty), so wins and championships line up row to row */
+#pick .dy > span:first-child { min-width: 4.75rem; }
+#pick .dy > .wins { min-width: 4.75rem; }
+#pick .dy, #pick .nat { color: var(--ink-2); font-size: .9rem; }
+#pick .nat { line-height: 1.25; }
+#pick .titles { display: inline-flex; align-items: center; gap: .35rem; color: #8f6a00; font-weight: 600; }
+/* Narrow list: nationality drops under the name */
+.driver-list { container-type: inline-size; }
+@container (max-width: 540px) {
+  #pick .checkbox label > span { display: flex; flex-wrap: wrap; column-gap: 1rem; }
+  #pick .who { flex-basis: 100%; }
+}
 #pick input[type="checkbox"] {
   order: 2; flex: none; appearance: none; -webkit-appearance: none; position: static !important; margin: 0 !important;
   width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 2px solid #c5c9d0; background: var(--surface);

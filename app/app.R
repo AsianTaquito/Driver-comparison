@@ -195,13 +195,15 @@ server <- function(input, output, session) {
     d <- shown()
     if (nrow(d) == 0) return(div(class = "p-3", helpText("No drivers match these filters. Clear a filter or widen the seasons.")))
     years <- ifelse(d$first == d$last, d$first, sprintf("%d-%d", d$first, d$last))
-    feats <- ifelse(d$titles > 0, sprintf("%d× world champion", d$titles),
-                    ifelse(d$wins > 0, sprintf("%d win%s", d$wins, ifelse(d$wins == 1, "", "s")), ""))
+    wins   <- ifelse(d$wins > 0, sprintf("%d win%s", d$wins, ifelse(d$wins == 1, "", "s")), "")
+    titles <- ifelse(d$titles > 0, sprintf("%d× champion", d$titles), "")
+    # One grid row per driver: name over years + wins + championships (blank when none) | nationality
     checkboxGroupInput("pick", NULL, width = "100%",
-      choiceNames = unname(Map(function(n, y, nat, f) tagList(
-        tags$span(class = "dn", n),
-        tags$span(class = "dm", tags$span(y), if (!is.na(nat)) tags$span(nat), if (nzchar(f)) tags$span(class = "feat", f))),
-        d$driver, years, d$nationality, feats)),
+      choiceNames = unname(Map(function(n, y, nat, w, t) tagList(
+        tags$span(class = "who", tags$span(class = "dn", n),
+                  tags$span(class = "dy", tags$span(y), tags$span(class = "wins", w), tags$span(class = "titles", t))),
+        tags$span(class = "nat", nat)),
+        d$driver, years, d$nationality, wins, titles)),
       choiceValues = d$driverId,
       selected = isolate(intersect(input$drivers, d$driverId)))
   })
