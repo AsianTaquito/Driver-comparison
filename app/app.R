@@ -59,11 +59,11 @@ ui <- page_navbar(
       col_widths = breakpoints(sm = 12, lg = c(8, 4)),
       card(
         card_body(fill = FALSE, class = "filters",
-          # One filter bar: placeholders stand in for labels, aria-labels keep them named for screen readers
+          # One filter bar; the placeholders name each dropdown
           div(class = "filter-bar",
             segmented("show", NULL, c("All" = "all", "Race winners" = "winners", "Champions" = "champions")),
-            tagAppendAttributes(textInput("team", NULL, placeholder = "Team, e.g. Ferrari"),
-                                .cssSelector = "input", `aria-label` = "Team"),
+            selectizeInput("team", NULL, sort(unique(driver_teams$team)), multiple = TRUE,
+                           options = list(plugins = list("remove_button"), placeholder = "Any team")),
             selectizeInput("nat", NULL, sort(unique(na.omit(driver_list$nationality))), multiple = TRUE,
                            options = list(plugins = list("remove_button"), placeholder = "Any nationality"))),
           sliderInput("years", "Seasons", yr[1], yr[2], value = yr, step = 1, sep = "", width = "100%"),
@@ -185,7 +185,7 @@ server <- function(input, output, session) {
   # The "drivers" box holds the selection; the checklist mirrors it for the drivers currently listed.
   shown <- reactive({
     d <- filter(driver_list, first <= input$years[2], last >= input$years[1])
-    if (nzchar(trimws(input$team))) d <- filter(d, grepl(fold(trimws(input$team)), teams, fixed = TRUE))
+    if (length(input$team))         d <- filter(d, driverId %in% driver_teams$driverId[driver_teams$team %in% input$team])
     if (length(input$nat))          d <- filter(d, nationality %in% input$nat)
     if (input$show == "winners")    d <- filter(d, wins > 0)
     if (input$show == "champions")  d <- filter(d, titles > 0)

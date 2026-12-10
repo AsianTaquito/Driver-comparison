@@ -9,7 +9,7 @@ library(dplyr)
 library(tidyr)
 
 data_dir <- "../data/f1db" 
-files    <- paste0("f1db-", c("races-race-results", "seasons-entrants-drivers", "drivers", "races", "entrants"), ".csv")
+files    <- paste0("f1db-", c("races-race-results", "seasons-entrants-drivers", "drivers", "races", "entrants", "constructors"), ".csv")
 missing  <- files[!file.exists(file.path(data_dir, files))]
 if (length(missing) > 0) {
   stop("Missing data file(s) in ", data_dir, ": ", paste(missing, collapse = ", "),
@@ -22,6 +22,7 @@ season_entrants <- read_f1("seasons-entrants-drivers")
 drivers         <- read_f1("drivers")
 races           <- read_f1("races")
 entrants        <- read_f1("entrants")
+constructors    <- read_f1("constructors")
 
 # Result classes
 single_car <- "^(fatal )?accident( damage)?$|^spun off$|^spin$"
@@ -146,14 +147,18 @@ obs <- bind_rows(h2h_obs, entry_obs) %>%
 fold <- function(x) tolower(stringi::stri_trans_general(x, "Latin-ASCII"))
 driver_list <- valid %>%
   group_by(driverId, driverRef, driver) %>%
-  summarise(first = min(year), last = max(year),
-            teams = fold(paste(c(unique(na.omit(entrant)), unique(constructorId)), collapse = " ")),
-            .groups = "drop") %>%
+  summarise(first = min(year), last = max(year), .groups = "drop") %>%
   left_join(transmute(drivers, driverId = id, titles = totalChampionshipWins, wins = totalRaceWins,
                       nationality = tools::toTitleCase(gsub("-", " ", nationalityCountryId))),
             by = "driverId") %>%
   mutate(search = fold(driver)) %>%
   arrange(search)  # alphabetical
+# Every constructor (chassis maker) each driver raced for, by name, for the team filter. Names shared by two
+# constructors (Lotus, ATS) are one choice that matches both.
+driver_teams <- valid %>%
+  distinct(driverId, constructorId) %>%
+  inner_join(select(constructors, constructorId = id, team = name), by = "constructorId") %>%
+  distinct(driverId, team)
 
 # Statistics helpers 
 exact_ci <- function(x, n, conf = 0.95) {
