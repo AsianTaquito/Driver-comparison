@@ -162,6 +162,15 @@ details.more[open] > summary { margin-bottom: .5rem; }
 .selectize-control.plugin-remove_button .item .remove { border-left: 0 !important; color: var(--ink-2);
                                                          border-radius: 0 999px 999px 0; }
 .clear-link { display: inline-block; font-size: .875rem; margin: -.5rem 0 1rem; }
+
+/* Dropdown menus: solid white panel above everything (they open at page level, see pick_opts in app.R) */
+.selectize-dropdown {
+  z-index: 2000; margin-top: 6px; overflow: hidden; background: var(--surface) !important; opacity: 1;
+  border: 1px solid var(--hair); border-radius: var(--r-ctl); box-shadow: 0 10px 30px rgba(21, 23, 28, .16);
+}
+.selectize-dropdown .option { padding: .5rem .85rem; }
+.selectize-dropdown .active { background: var(--accent-soft) !important; color: var(--ink) !important; }
+.selectize-dropdown .optgroup-header { color: var(--ink-2); font-weight: 600; font-size: .8rem; background: var(--surface); }
 .btn-go { font-family: var(--condensed); font-weight: 700; font-size: 1.3rem; letter-spacing: .01em;
           border-radius: 14px; padding: .75rem 1rem; margin: .25rem 0 .75rem; }
 .btn-go:disabled { opacity: .35; }

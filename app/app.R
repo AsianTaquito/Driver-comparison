@@ -33,6 +33,8 @@ yr <- range(obs$year)
 segmented   <- function(...) div(class = "segmented", radioButtons(..., inline = TRUE))
 choice_list <- function(...) div(class = "choice-list", radioButtons(...))
 more        <- function(summary, ...) tags$details(class = "more", tags$summary(summary), ...)
+# Dropdowns open at the top level of the page, so no panel or slider can cover or clip them
+pick_opts   <- function(placeholder) list(plugins = list("remove_button"), placeholder = placeholder, dropdownParent = "body")
 
 ui <- page_navbar(
   title = tags$span(class = "brand", tags$span(class = "brand-flag"), "F1 driver comparison"),
@@ -63,9 +65,9 @@ ui <- page_navbar(
           div(class = "filter-bar",
             segmented("show", NULL, c("All" = "all", "Race winners" = "winners", "Champions" = "champions")),
             selectizeInput("team", NULL, sort(unique(driver_teams$team)), multiple = TRUE,
-                           options = list(plugins = list("remove_button"), placeholder = "Any team")),
+                           options = pick_opts("Any team")),
             selectizeInput("nat", NULL, sort(unique(na.omit(driver_list$nationality))), multiple = TRUE,
-                           options = list(plugins = list("remove_button"), placeholder = "Any nationality"))),
+                           options = pick_opts("Any nationality"))),
           sliderInput("years", "Seasons", yr[1], yr[2], value = yr, step = 1, sep = "", width = "100%"),
           helpText("Only drivers who raced in these seasons are listed, and only these seasons are counted.")),
         card_body(fill = FALSE, padding = 0,
@@ -75,11 +77,10 @@ ui <- page_navbar(
         card_body(
           h2(class = "panel-title", "Your selection"),
           selectizeInput("drivers", NULL, driver_choices, multiple = TRUE, width = "100%",
-                         options = list(plugins = list("remove_button"),
-                                        placeholder = "Tick drivers in the list, or type a name")),
+                         options = pick_opts("Tick drivers in the list, or type a name")),
           actionLink("clear", "Clear all", class = "clear-link"),
           selectizeInput("stat", "What to measure", stat_choices, selected = "h2h", multiple = TRUE, width = "100%",
-                         options = list(plugins = list("remove_button"), placeholder = "Pick one or more statistics")),
+                         options = pick_opts("Pick one or more statistics")),
           actionButton("go", "Compare drivers", class = "btn-primary btn-go w-100", disabled = TRUE),
           more("How teammates are counted",
             helpText("Teammates = drivers entered by the same team in the same chassis in the same race, so ",
