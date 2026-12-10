@@ -28,14 +28,13 @@ h1, h2, .panel-title { font-family: var(--condensed); }
                     color: var(--ink-2); padding: 1.1rem .9rem !important; }
 .navbar-nav a[data-bs-toggle="tab"]:hover, .navbar-nav a[data-bs-toggle="tab"]:focus-visible, .navbar-nav a[data-bs-toggle="tab"].active, .navbar-nav li.active > a { color: var(--ink); }
 
-/* Checkered-flag underline: wipes in on hover, stays on the open page */
+/* Checkered-flag underline: wipes in on hover (and keyboard focus) only */
 .navbar-nav a[data-bs-toggle="tab"]::after {
   content: ""; position: absolute; left: .9rem; right: .9rem; bottom: 6px; height: 10px;
   border: 1px solid var(--ink); background: var(--checker);
   clip-path: inset(0 100% 0 0); transition: clip-path .3s cubic-bezier(.2, .7, .2, 1);
 }
-.navbar-nav a[data-bs-toggle="tab"]:hover::after, .navbar-nav a[data-bs-toggle="tab"]:focus-visible::after, .navbar-nav a[data-bs-toggle="tab"].active::after,
-.navbar-nav li.active > a::after {
+.navbar-nav a[data-bs-toggle="tab"]:hover::after, .navbar-nav a[data-bs-toggle="tab"]:focus-visible::after {
   clip-path: inset(0 0 0 0);
 }
 .navbar .credit { display: block; padding: 1.1rem .9rem; color: var(--ink-2); font-size: .85rem; text-decoration: none; }
