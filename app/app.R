@@ -59,12 +59,13 @@ ui <- page_navbar(
       col_widths = breakpoints(sm = 12, lg = c(8, 4)),
       card(
         card_body(fill = FALSE, class = "filters",
-          div(class = "filter-row",
+          # One filter bar: placeholders stand in for labels, aria-labels keep them named for screen readers
+          div(class = "filter-bar",
             segmented("show", NULL, c("All" = "all", "Race winners" = "winners", "Champions" = "champions")),
-            more("More filters",
-              textInput("team", "Team", placeholder = "e.g. Ferrari, Williams"),
-              selectizeInput("nat", "Nationality", sort(unique(na.omit(driver_list$nationality))), multiple = TRUE,
-                             options = list(plugins = list("remove_button"), placeholder = "Any")))),
+            tagAppendAttributes(textInput("team", NULL, placeholder = "Team, e.g. Ferrari"),
+                                .cssSelector = "input", `aria-label` = "Team"),
+            selectizeInput("nat", NULL, sort(unique(na.omit(driver_list$nationality))), multiple = TRUE,
+                           options = list(plugins = list("remove_button"), placeholder = "Any nationality"))),
           sliderInput("years", "Seasons", yr[1], yr[2], value = yr, step = 1, sep = "", width = "100%"),
           helpText("Only drivers who raced in these seasons are listed, and only these seasons are counted.")),
         card_body(fill = FALSE, padding = 0,

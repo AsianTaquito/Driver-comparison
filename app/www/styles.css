@@ -62,8 +62,18 @@ h1, h2, .panel-title { font-family: var(--condensed); }
 .help-block, .form-text { color: var(--ink-2); font-size: .85rem; }
 .form-group { margin-bottom: 1rem; }
 
-.filter-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem 1.5rem; margin-bottom: .75rem; }
-.filter-row .more { flex: 1; min-width: 220px; }
+/* Filter bar: switch | team | nationality in one grey strip, split by hairlines */
+.filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 3px; margin-bottom: 1rem;
+              background: var(--paper); border-radius: 14px; }
+.filter-bar .form-group { margin: 0; }
+.filter-bar .segmented .shiny-options-group { padding: 0; background: none; }
+.filter-bar > .shiny-input-container { flex: 1 1 11rem; width: auto !important; padding-left: 3px;
+                                       border-left: 1px solid var(--hair); }
+.filter-bar .form-control, .filter-bar .selectize-input {
+  min-height: 38px; background: transparent !important; border-color: transparent !important; box-shadow: none !important;
+  border-radius: 11px !important;
+}
+.filter-bar .form-control:focus, .filter-bar .selectize-input.focus { background: var(--surface) !important; }
 
 /* Segmented control (radio buttons underneath) */
 .segmented .form-group { margin: 0; width: auto !important; }
