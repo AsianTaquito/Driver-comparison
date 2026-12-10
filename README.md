@@ -8,16 +8,16 @@ From R or RStudio, in the project folder:
 
 ```r
 install.packages("shiny")   # once; also installs bslib
-shiny::runApp()
+shiny::runApp("app")
 ```
 
 From a terminal (PowerShell, including the VS Code terminal), in the project folder:
 
 ```powershell
-& "C:\Program Files\R\R-4.6.1\bin\Rscript.exe" -e "shiny::runApp(launch.browser = TRUE)"
+& "C:\Program Files\R\R-4.6.1\bin\Rscript.exe" -e "shiny::runApp('app', launch.browser = TRUE)"
 ```
 
-Adjust the path to your R version, or use `Rscript` alone if R's `bin` folder is on your PATH. Typing `shiny::runApp()` straight into PowerShell does not work: it is R code, not a PowerShell command.
+Adjust the path to your R version, or use `Rscript` alone if R's `bin` folder is on your PATH. Typing `shiny::runApp("app")` straight into PowerShell does not work: it is R code, not a PowerShell command.
 
 The app also needs readr, dplyr, tidyr, ggplot2 and stringi (all part of the tidyverse). It was built with R 4.6.1, shiny 1.15.0, bslib 0.12.0, readr 2.2.0, dplyr 1.2.1, tidyr 1.3.2, ggplot2 4.0.3 and stringi 1.8.9.
 
@@ -107,12 +107,12 @@ The five files the app reads are in [data/f1db/](data/f1db/). To update them:
 
 1. Download `f1db-csv.zip` from the [F1DB releases](https://github.com/f1db/f1db/releases).
 2. Copy these files into `data/f1db/`: `f1db-races-race-results.csv`, `f1db-seasons-entrants-drivers.csv`, `f1db-drivers.csv`, `f1db-races.csv` and `f1db-entrants.csv`.
-3. Run `Rscript prep.R` (see below) and update its expected counts if the data has changed.
+3. Run `Rscript prep.R` from the `app/` folder (see below) and update its expected counts if the data has changed.
 
 ## Files
 
-- [app.R](app.R): the user interface, tables, charts and simulation.
-- [prep.R](prep.R): loads the data and applies the definitions above, plus the statistics helpers. Run `Rscript prep.R` from the project folder for a self-check. It checks one driver's counts against hand-verified values, checks that a 1950s works driver is never paired with a privateer in the same chassis, and checks that the Beta-Binomial fit recovers a known distribution from simulated careers that include one-race drivers.
+- [app/app.R](app/app.R): the user interface, tables, charts and simulation.
+- [app/prep.R](app/prep.R): loads the data and applies the definitions above, plus the statistics helpers. Run `Rscript prep.R` from the `app/` folder for a self-check. It checks one driver's counts against hand-verified values, checks that a 1950s works driver is never paired with a privateer in the same chassis, and checks that the Beta-Binomial fit recovers a known distribution from simulated careers that include one-race drivers.
 
 ## Limitations
 
