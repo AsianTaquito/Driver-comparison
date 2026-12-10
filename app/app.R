@@ -59,7 +59,6 @@ ui <- page_navbar(
       col_widths = breakpoints(sm = 12, lg = c(8, 4)),
       card(
         card_body(fill = FALSE, class = "filters",
-          div(class = "search", textInput("q", NULL, placeholder = "Search drivers, e.g. Senna", width = "100%")),
           div(class = "filter-row",
             segmented("show", NULL, c("All" = "all", "Race winners" = "winners", "Champions" = "champions")),
             more("More filters",
@@ -185,7 +184,6 @@ server <- function(input, output, session) {
   # The "drivers" box holds the selection; the checklist mirrors it for the drivers currently listed.
   shown <- reactive({
     d <- filter(driver_list, first <= input$years[2], last >= input$years[1])
-    if (nzchar(trimws(input$q)))    d <- filter(d, grepl(fold(trimws(input$q)), search, fixed = TRUE))
     if (nzchar(trimws(input$team))) d <- filter(d, grepl(fold(trimws(input$team)), teams, fixed = TRUE))
     if (length(input$nat))          d <- filter(d, nationality %in% input$nat)
     if (input$show == "winners")    d <- filter(d, wins > 0)

@@ -62,14 +62,6 @@ h1, h2, .panel-title { font-family: var(--condensed); }
 .help-block, .form-text { color: var(--ink-2); font-size: .85rem; }
 .form-group { margin-bottom: 1rem; }
 
-.search .form-group { margin-bottom: .75rem; }
-.search .form-control {
-  font-size: 1.1rem; min-height: 50px; padding-left: 2.75rem; border-color: transparent;
-  background: var(--paper) no-repeat 1rem center / 1.1rem
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235d6470' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
-}
-.search .form-control:focus { background-color: var(--surface); }
-
 .filter-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem 1.5rem; margin-bottom: .75rem; }
 .filter-row .more { flex: 1; min-width: 220px; }
 
