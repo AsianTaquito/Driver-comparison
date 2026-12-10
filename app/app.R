@@ -5,8 +5,19 @@ library(bslib)
 library(ggplot2)
 source("prep.R")
 
+# Design tokens: cool grey page, white cards, dark ink, racing red reserved for actions and the
+# "observed" mark; drivers take the categorical palette in selection order.
+ink <- "#1b1f2a"; ink2 <- "#5b6270"; hair <- "#e3e5e9"; accent <- "#c4122f"; data_blue <- "#257de0"
+series <- c("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647")
+
 theme_set(theme_minimal(base_size = 14) +
-            theme(panel.grid.minor = element_blank(), legend.position = "bottom", plot.title.position = "plot"))
+            theme(text = element_text(colour = ink), axis.text = element_text(colour = ink2),
+                  plot.caption = element_text(colour = ink2, size = 11),
+                  panel.grid.major = element_line(colour = hair, linewidth = 0.4), panel.grid.minor = element_blank(),
+                  strip.text = element_text(face = "bold", size = 13, hjust = 0, colour = ink),
+                  legend.position = "bottom", plot.title.position = "plot"))
+# ponytail: past 8 drivers fall back to ggplot's hue scale; colours then stop being CVD-checked
+driver_colours <- function(n) if (n <= length(series)) scale_colour_manual(values = series[seq_len(n)]) else NULL
 pct     <- scales::label_percent(accuracy = 0.1)
 fmt_pct <- function(x) ifelse(is.na(x), NA, sprintf("%.1f%%", 100 * x))
 fmt_p   <- function(p) ifelse(is.na(p), NA, ifelse(p < 0.001, "< 0.001", sprintf("%.3f", p)))
@@ -22,15 +33,33 @@ yr <- range(obs$year)
 ui <- page_navbar(
   title = "F1 driver comparison",
   id = "nav",
-  header = tags$style(HTML(
-    "#pick .shiny-options-group { margin: 0; }
-     #pick .checkbox { margin: 0; padding: .45rem .25rem; border-bottom: 1px solid var(--bs-border-color); }
-     #pick .checkbox label { width: 100%; }")),
+  fillable = "Choose drivers",  # the chooser fits the window; result pages scroll like a document
+  theme = bs_theme(version = 5, bg = "#ffffff", fg = ink, primary = accent, secondary = ink2,
+                   base_font = font_collection("system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"),
+                   "border-color" = hair, "border-radius" = ".6rem"),
+  navbar_options = navbar_options(bg = ink, theme = "dark"),
+  header = tags$style(HTML(sprintf(
+    "body { background: #f3f4f6; }
+     .navbar .nav-link.active { box-shadow: inset 0 -3px %1$s; }
+     .card { border-color: %2$s; box-shadow: 0 1px 2px rgba(27,31,42,.06); }
+     .card-header { background: none; font-weight: 600; border-bottom-color: %2$s; }
+     .card-header .text-muted { font-weight: 400; }
+     .shiny-html-output:has(> table) { overflow-x: auto; }
+     table.shiny-table { width: 100%%; font-variant-numeric: tabular-nums; }
+     table.shiny-table tbody tr:hover { background: #f6f7f9; }
+     table thead th { color: %3$s; font-weight: 600; font-size: .85rem; border-bottom-color: %2$s !important; }
+     .help-block, .form-text { color: %3$s; font-size: .85rem; }
+     #pick .shiny-options-group { margin: 0; }
+     #pick .checkbox { margin: 0; padding: .5rem .75rem; border-bottom: 1px solid %2$s; }
+     #pick .checkbox label { width: 100%%; cursor: pointer; }
+     #pick .checkbox:hover { background: #f6f7f9; }
+     #pick .checkbox:has(input:checked) { background: rgba(196,18,47,.06); box-shadow: inset 3px 0 %1$s; }",
+    accent, hair, ink2))),
 
   nav_panel("Choose drivers",
     layout_columns(
       col_widths = c(3, 6, 3),
-      card(card_header("1. Filter the list"),
+      card(card_header("1. Find drivers"),
         textInput("q", "Name", placeholder = "e.g. Senna"),
         textInput("team", "Team", placeholder = "e.g. Ferrari, Williams"),
         selectizeInput("nat", "Nationality", sort(unique(na.omit(driver_list$nationality))), multiple = TRUE,
@@ -40,17 +69,17 @@ ui <- page_navbar(
         sliderInput("years", "Seasons", yr[1], yr[2], value = yr, step = 1, sep = ""),
         helpText("Lists drivers who raced in these seasons. The comparison also counts only these seasons.")
       ),
-      card(card_header(textOutput("pick_title", inline = TRUE),
+      card(card_header("2. Tick drivers ", tags$span(class = "text-muted", textOutput("pick_title", inline = TRUE)),
                        actionLink("pick_all", "Tick all shown", class = "float-end")),
-           uiOutput("pick_list")),
-      card(card_header("2. Compare"),
+           card_body(uiOutput("pick_list"), padding = 0)),
+      card(card_header("3. Compare"),
         selectizeInput("drivers", "Selected drivers", driver_choices, multiple = TRUE,
                        options = list(plugins = list("remove_button"),
                                       placeholder = "Tick drivers in the list, or type a name")),
         actionLink("clear", "Clear all"),
         selectizeInput("stat", "Statistics", stat_choices, selected = "h2h", multiple = TRUE,
                        options = list(plugins = list("remove_button"), placeholder = "Pick one or more statistics")),
-        actionButton("go", "Compare drivers", class = "btn-primary btn-lg"),
+        actionButton("go", "Compare drivers", class = "btn-primary btn-lg w-100"),
         helpText("Teammates = drivers entered by the same team in the same chassis in the same race, so ",
                  "privateers in a customer car are not compared with the works team. Head-to-head counts one ",
                  "comparison per teammate per race (a race in a three-car team counts twice). A retirement ",
@@ -145,10 +174,10 @@ server <- function(input, output, session) {
     if (input$show == "champions")  d <- filter(d, titles > 0)
     d  # alphabetical (driver_list is sorted by name)
   })
-  output$pick_title <- renderText(sprintf("%d drivers listed, %d selected", nrow(shown()), length(input$drivers)))
+  output$pick_title <- renderText(sprintf("%d listed, %d selected", nrow(shown()), length(input$drivers)))
   output$pick_list <- renderUI({
     d <- shown()
-    if (nrow(d) == 0) return(helpText("No drivers match these filters."))
+    if (nrow(d) == 0) return(div(class = "p-3", helpText("No drivers match these filters. Clear a filter or widen the seasons.")))
     years <- ifelse(d$first == d$last, d$first, sprintf("%d-%d", d$first, d$last))
     checkboxGroupInput("pick", NULL, width = "100%",
       choiceNames = unname(Map(function(n, y) tagList(tags$strong(n), " ", tags$span(class = "text-muted", y)),
@@ -195,14 +224,13 @@ server <- function(input, output, session) {
     s <- stat_summary() %>%
       mutate(panel = panel_of(stat), driver = factor(driver, rev(unique(driver))))  # same driver order in every panel
     ggplot(s, aes(rate, driver)) +
-      geom_vline(data = even_line(), aes(xintercept = 0.5), linetype = "dashed", colour = "grey60") +
-      geom_pointrange(aes(xmin = lo, xmax = hi), colour = "#2a78d6", linewidth = 0.9, size = 0.7) +
-      geom_text(aes(x = hi, label = sprintf("%d/%d", x, n)), hjust = -0.2, size = 4) +
+      geom_vline(data = even_line(), aes(xintercept = 0.5), linetype = "dashed", colour = "#b5bac3") +
+      geom_pointrange(aes(xmin = lo, xmax = hi), colour = data_blue, linewidth = 0.9, size = 0.7) +
+      geom_text(aes(x = hi, label = sprintf("%d/%d", x, n)), hjust = -0.2, size = 4, colour = ink2) +
       facet_wrap(~panel, ncol = min(2, length(stats())), scales = "free_x") +
       scale_x_continuous(labels = pct, expand = expansion(mult = c(0.02, 0.25))) +
       labs(x = NULL, y = NULL,
-           caption = paste(c(sprintf("Point = rate, bar = exact %g%% CI", 100 * conf), dropped()), collapse = ". ")) +
-      theme(strip.text = element_text(face = "bold", size = 13, hjust = 0))
+           caption = paste(c(sprintf("Point = rate, bar = exact %g%% CI", 100 * conf), dropped()), collapse = ". "))
   }, height = function() 100 + n_panel_rows() * (60 + 45 * length(input$drivers)))
 
   output$all_stats <- renderTable({
@@ -230,18 +258,19 @@ server <- function(input, output, session) {
       group_by(driverId, driver, stat, year) %>%
       summarise_rate(conf) %>%
       left_join(select(driver_list, driverId, first), by = "driverId") %>%
-      mutate(career_year = year - first + 1, panel = panel_of(stat))
+      mutate(career_year = year - first + 1, panel = panel_of(stat),
+             driver = factor(driver, unique(driver[order(match(driverId, sel()))])))  # colour follows selection order
     validate(need(nrow(d) > 0, "No races count for the selected drivers, statistics and seasons."))
     ggplot(d, aes(.data[[input$season_x]], rate, colour = driver)) +
-      geom_hline(data = even_line(), aes(yintercept = 0.5), linetype = "dashed", colour = "grey60") +
+      geom_hline(data = even_line(), aes(yintercept = 0.5), linetype = "dashed", colour = "#b5bac3") +
       geom_line(linewidth = 0.8) +
       geom_point(aes(size = n)) +
       facet_wrap(~panel, ncol = min(2, length(stats())), scales = "free_y") +
       scale_size_area(max_size = 5, name = "Races") +
+      driver_colours(nlevels(d$driver)) +
       scale_y_continuous(labels = pct, limits = c(0, NA)) +
       labs(x = NULL, y = NULL, colour = NULL,
-           caption = "Point size = races counted that season. One season is ~20 races, so season rates are noisy.") +
-      theme(strip.text = element_text(face = "bold", size = 13, hjust = 0))
+           caption = "Point size = races counted that season. One season is ~20 races, so season rates are noisy.")
   }, height = function() 160 + 380 * n_panel_rows())
 
   # Teammates 
@@ -356,8 +385,8 @@ server <- function(input, output, session) {
   output$sim_plot <- renderPlot({
     s <- sim()$sims
     ggplot(s, aes(rate)) +
-      geom_histogram(bins = 40, fill = "grey70", colour = "white") +
-      geom_vline(data = distinct(s, panel, observed), aes(xintercept = observed), colour = "#e34948", linewidth = 1) +
+      geom_histogram(bins = 40, fill = "#c9ced6", colour = "white") +
+      geom_vline(data = distinct(s, panel, observed), aes(xintercept = observed), colour = accent, linewidth = 1) +
       facet_wrap(~panel, scales = "free", ncol = 3) +
       scale_x_continuous(labels = pct) +
       labs(x = "Simulated rate over the longest selected career", y = "Simulations",
