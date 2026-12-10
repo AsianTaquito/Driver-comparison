@@ -61,15 +61,15 @@ ui <- page_navbar(
       col_widths = breakpoints(sm = 12, lg = c(8, 4)),
       card(
         card_body(fill = FALSE, class = "filters",
-          # One filter bar; the placeholders name each dropdown
+          sliderInput("years", "Seasons", yr[1], yr[2], value = yr, step = 1, sep = "", width = "100%"),
+          helpText("Only drivers who raced in these seasons are listed, and only these seasons are counted."),
+          # One filter bar, below the slider so its dropdowns open over the list; the placeholders name each dropdown
           div(class = "filter-bar",
             segmented("show", NULL, c("All" = "all", "Race winners" = "winners", "Champions" = "champions")),
             selectizeInput("team", NULL, sort(unique(driver_teams$team)), multiple = TRUE,
                            options = pick_opts("Any team")),
             selectizeInput("nat", NULL, sort(unique(na.omit(driver_list$nationality))), multiple = TRUE,
-                           options = pick_opts("Any nationality"))),
-          sliderInput("years", "Seasons", yr[1], yr[2], value = yr, step = 1, sep = "", width = "100%"),
-          helpText("Only drivers who raced in these seasons are listed, and only these seasons are counted.")),
+                           options = pick_opts("Any nationality")))),
         card_body(fill = FALSE, padding = 0,
           div(class = "list-head", textOutput("pick_title", inline = TRUE), actionLink("pick_all", "Tick all shown"))),
         card_body(uiOutput("pick_list"), padding = 0, class = "driver-list")),

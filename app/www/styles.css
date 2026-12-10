@@ -63,7 +63,7 @@ h1, h2, .panel-title { font-family: var(--condensed); }
 .form-group { margin-bottom: 1rem; }
 
 /* Filter bar: switch | team | nationality in one grey strip, split by hairlines */
-.filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 3px; margin-bottom: 1rem;
+.filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 3px; margin: .25rem 0 0;
               background: var(--paper); border-radius: 14px; }
 .filter-bar .form-group { margin: 0; }
 .filter-bar .segmented .shiny-options-group { padding: 0; background: none; }
