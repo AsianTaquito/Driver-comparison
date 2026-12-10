@@ -23,13 +23,11 @@ drivers         <- read_f1("drivers")
 races           <- read_f1("races")
 entrants        <- read_f1("entrants")
 
-# Result classes. A driver who retired is a DNF even if he was still classified; incidents count only for race
-# retirements (never a DSQ, DNQ or exclusion).
+# Result classes
 single_car <- "^(fatal )?accident( damage)?$|^spun off$|^spin$"
 multi_car  <- "^(fatal )?collision( damage)?$|^caused collision"
 
-# Entrant of each result: the season entry whose driver, chassis, engine and rounds match. A driver listed
-# for two entrants with the same car in one race (a few 1950s results) gets no entrant, so no teammate.
+# Entrant of each result: A driver listed for two entrants with the same car in one race (a few 1950s results) gets no entrant, so no teammate.
 result_entrant <- season_entrants %>%
   mutate(round = strsplit(as.character(rounds), ";")) %>%
   unnest(round) %>%
@@ -72,9 +70,7 @@ valid <- results %>%
   mutate(team_cars = n()) %>%
   ungroup()
 
-# Teammate = any other car of the same team in the same race. In a team of k cars each entry is paired with
-# all k - 1 teammates (one head-to-head comparison each). Shared cars (two drivers credited with one car,
-# 1950s) are not head-to-heads. Entries without a teammate keep NA teammate columns.
+# Teammate- Entries without a teammate keep NA teammate columns.
 teammate <- valid %>%
   filter(team_cars >= 2, !sharedCar) %>%
   select(raceId, team, tm_driverId = driverId, tm_driver = driver,
@@ -97,11 +93,11 @@ pairs <- valid %>%
     gap           = positionOrder - tm_positionOrder,              # positive = behind
     grid_ahead    = as.integer(grid_slot(grid) < grid_slot(tm_grid))
   )
-# Checks: every entry kept, and each comparison has exactly one winner
+# Checks every entry kept, and each comparison has exactly one winner
 stopifnot(n_distinct(pairs$resultId) == nrow(valid),
           sum(pairs$beat[pairs$paired]) * 2 == sum(pairs$paired))
 
-# Statistic catalogue: id, label, category. Each is a 0/1 per entry (per teammate comparison for head-to-head);
+# Statistic catalogue Each is a 0/1 per entry (per teammate comparison for head-to-head);
 # NA = entry doesn't count for it.
 stat_defs <- tribble(
   ~stat,      ~label,                                  ~category,
@@ -147,8 +143,6 @@ entry_obs <- pairs %>%
 obs <- bind_rows(h2h_obs, entry_obs) %>%
   pivot_longer(all_of(stat_defs$stat), names_to = "stat", values_to = "value", values_drop_na = TRUE)
 
-# One row per driver, with what the driver picker shows and filters on. `search` / `teams` are lower-case,
-# accent-free text for searching (teams = every entrant name and chassis maker he raced for).
 fold <- function(x) tolower(stringi::stri_trans_general(x, "Latin-ASCII"))
 driver_list <- valid %>%
   group_by(driverId, driverRef, driver) %>%
@@ -159,9 +153,9 @@ driver_list <- valid %>%
                       nationality = tools::toTitleCase(gsub("-", " ", nationalityCountryId))),
             by = "driverId") %>%
   mutate(search = fold(driver)) %>%
-  arrange(search)  # alphabetical, ignoring accents and case
+  arrange(search)  # alphabetical
 
-# Statistics helpers ---------------------------------------------------------------------------
+# Statistics helpers 
 exact_ci <- function(x, n, conf = 0.95) {
   a <- (1 - conf) / 2
   list(lo = qbeta(a, x, n - x + 1), hi = qbeta(1 - a, x + 1, n - x))
@@ -184,8 +178,7 @@ sim_p_two_sided <- function(sim, obs) {
   min(1, 2 * min(lower, upper))
 }
 
-# Beta fit to a group of drivers' counts (x events in n races each), by maximum likelihood on the Beta-Binomial.
-# Working from counts, not rates, means a one-race driver adds one race of evidence instead of a 0% or 100% rate.
+# Beta fit
 # All 0s or all 1s gives a point mass. Bounds keep alpha and beta in exp(-8)..exp(12); the upper end means "no
 # spread between drivers beyond chance".
 beta_fit <- function(x, n) {
@@ -205,7 +198,7 @@ simulate_counts <- function(n, B, p0 = NULL, fit = NULL) {
   rbinom(B, n, p)
 }
 
-# Binomial model checks for one driver's 0/1 sequence (rows of `d` in date order).
+# Binomial model checks for one driver's 0/1 sequence
 longest_streak <- function(b, val) { r <- rle(b); max(0, r$lengths[r$values == val]) }
 count_runs     <- function(b) length(rle(b)$lengths)
 model_check <- function(d, B) {
@@ -247,8 +240,7 @@ model_check <- function(d, B) {
   )
 }
 
-# Self-check against F1DB v2026.23.0: one driver's counts (hand-verified, up to the 2026 Brazilian GP), a
-# 1950s race where works and privateer cars share a chassis, and the Beta fit. Update the counts with the data.
+# Self-check against F1DB v2026.23.0
 if (sys.nframe() == 0) {
   got <- obs %>% filter(driverId == "lance-stroll", date <= as.Date("2026-11-08")) %>%
     group_by(stat) %>% summarise_rate()

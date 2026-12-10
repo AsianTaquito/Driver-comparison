@@ -134,7 +134,7 @@ server <- function(input, output, session) {
   # 50% reference line (equal teammates) for the head-to-head panels among the chosen statistics
   even_line <- function() tibble(panel = panel_of(intersect(stats(), teammate_stats)))
 
-  # Choose drivers -----------------------------------------------------------------------------
+  # Choose drivers 
   # The "drivers" box holds the selection; the checklist mirrors it for the drivers currently listed.
   shown <- reactive({
     d <- filter(driver_list, first <= input$years[2], last >= input$years[1])
@@ -187,7 +187,7 @@ server <- function(input, output, session) {
   })
   n_panel_rows <- function() ceiling(max(1, length(input$stat)) / 2)  # two panels per row
 
-  # Compare ------------------------------------------------------------------------------------
+  # Compare 
   output$compare_title <- renderText(sprintf("%s, %d-%d",
     if (length(input$stat) == 1) stat_label[[input$stat]] else "Selected statistics", input$years[1], input$years[2]))
 
@@ -224,8 +224,7 @@ server <- function(input, output, session) {
       select(Statistic, any_of(cols))
   }, na = "-")
 
-  # Seasons ------------------------------------------------------------------------------------
-  # One panel per chosen statistic
+  # Seasons 
   output$season_plot <- renderPlot({
     d <- stat_obs() %>%
       group_by(driverId, driver, stat, year) %>%
@@ -245,7 +244,7 @@ server <- function(input, output, session) {
       theme(strip.text = element_text(face = "bold", size = 13, hjust = 0))
   }, height = function() 160 + 380 * n_panel_rows())
 
-  # Teammates ----------------------------------------------------------------------------------
+  # Teammates 
   output$teammate_title <- renderText(paste("Results by teammate",
     if (!all(input$stat %in% teammate_stats)) "(statistics other than head-to-head: races with exactly one teammate)"))
   output$teammates <- renderTable({
@@ -260,7 +259,7 @@ server <- function(input, output, session) {
       select(Driver, Team, Teammate, Seasons, Statistic, `Events / races`, Rate, CI)
   })
 
-  # Simulation ---------------------------------------------------------------------------------
+  # Simulation 
   sim <- eventReactive(input$run, {
     B <- as.integer(input$B)
     validate(need(!is.na(B) && B >= 100 && B <= 50000, "Repetitions must be between 100 and 50,000."),
