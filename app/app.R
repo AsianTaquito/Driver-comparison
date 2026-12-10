@@ -5,10 +5,12 @@ library(bslib)
 library(ggplot2)
 source("prep.R")
 
-# Design tokens: cool grey page, white cards, dark ink, racing red reserved for actions and the
-# "observed" mark; drivers take the categorical palette in selection order.
-ink <- "#1b1f2a"; ink2 <- "#5b6270"; hair <- "#e3e5e9"; accent <- "#c4122f"; data_blue <- "#257de0"
+# Design tokens (also in www/styles.css): paper-grey page, white panels, asphalt ink, timing-screen
+# purple ("fastest") for actions and the observed mark; drivers keep one colour each, in selection order.
+ink <- "#15171c"; ink2 <- "#5d6470"; hair <- "#e2e4e8"; accent <- "#6b2ff2"
 series <- c("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647")
+# ponytail: past 8 drivers fall back to ggplot's hue palette, which is not checked for colour blindness
+pal_for <- function(n) if (n <= length(series)) series[seq_len(n)] else scales::hue_pal()(n)
 
 theme_set(theme_minimal(base_size = 14) +
             theme(text = element_text(colour = ink), axis.text = element_text(colour = ink2),
@@ -16,8 +18,6 @@ theme_set(theme_minimal(base_size = 14) +
                   panel.grid.major = element_line(colour = hair, linewidth = 0.4), panel.grid.minor = element_blank(),
                   strip.text = element_text(face = "bold", size = 13, hjust = 0, colour = ink),
                   legend.position = "bottom", plot.title.position = "plot"))
-# ponytail: past 8 drivers fall back to ggplot's hue scale; colours then stop being CVD-checked
-driver_colours <- function(n) if (n <= length(series)) scale_colour_manual(values = series[seq_len(n)]) else NULL
 pct     <- scales::label_percent(accuracy = 0.1)
 fmt_pct <- function(x) ifelse(is.na(x), NA, sprintf("%.1f%%", 100 * x))
 fmt_p   <- function(p) ifelse(is.na(p), NA, ifelse(p < 0.001, "< 0.001", sprintf("%.3f", p)))
@@ -30,74 +30,76 @@ stat_choices <- lapply(split(stat_defs, factor(stat_defs$category, unique(stat_d
 teammate_stats <- c("h2h", "sens", "grid")
 yr <- range(obs$year)
 
+segmented   <- function(...) div(class = "segmented", radioButtons(..., inline = TRUE))
+choice_list <- function(...) div(class = "choice-list", radioButtons(...))
+more        <- function(summary, ...) tags$details(class = "more", tags$summary(summary), ...)
+
 ui <- page_navbar(
-  title = "F1 driver comparison",
+  title = tags$span(class = "brand", tags$span(class = "brand-flag"), "F1 driver comparison"),
+  window_title = "F1 driver comparison",
   id = "nav",
   fillable = "Choose drivers",  # the chooser fits the window; result pages scroll like a document
   theme = bs_theme(version = 5, bg = "#ffffff", fg = ink, primary = accent, secondary = ink2,
-                   base_font = font_collection("system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"),
-                   "border-color" = hair, "border-radius" = ".6rem"),
-  navbar_options = navbar_options(bg = ink, theme = "dark"),
-  header = tags$style(HTML(sprintf(
-    "body { background: #f3f4f6; }
-     .navbar .nav-link.active { box-shadow: inset 0 -3px %1$s; }
-     .card { border-color: %2$s; box-shadow: 0 1px 2px rgba(27,31,42,.06); }
-     .card-header { background: none; font-weight: 600; border-bottom-color: %2$s; }
-     .card-header .text-muted { font-weight: 400; }
-     .shiny-html-output:has(> table) { overflow-x: auto; }
-     table.shiny-table { width: 100%%; font-variant-numeric: tabular-nums; }
-     table.shiny-table tbody tr:hover { background: #f6f7f9; }
-     table thead th { color: %3$s; font-weight: 600; font-size: .85rem; border-bottom-color: %2$s !important; }
-     .help-block, .form-text { color: %3$s; font-size: .85rem; }
-     #pick .shiny-options-group { margin: 0; }
-     #pick .checkbox { margin: 0; padding: .5rem .75rem; border-bottom: 1px solid %2$s; }
-     #pick .checkbox label { width: 100%%; cursor: pointer; }
-     #pick .checkbox:hover { background: #f6f7f9; }
-     #pick .checkbox:has(input:checked) { background: rgba(196,18,47,.06); box-shadow: inset 3px 0 %1$s; }",
-    accent, hair, ink2))),
+                   base_font = font_google("Barlow", local = FALSE, wght = c(400, 500, 600)),
+                   heading_font = font_google("Barlow Condensed", local = FALSE, wght = c(600, 700)),
+                   "border-color" = hair),
+  navbar_options = navbar_options(bg = "#ffffff", theme = "light", underline = FALSE),
+  header = tagList(
+    tags$head(tags$link(rel = "stylesheet", href = "styles.css")),
+    # What the result pages are showing, with a way back to change it
+    conditionalPanel("input.nav !== 'Choose drivers'", class = "context-bar",
+      uiOutput("context", class = "context"),
+      actionButton("edit", "Edit selection", class = "btn-quiet"))),
 
   nav_panel("Choose drivers",
+    div(class = "page-title",
+      h1("Who do you want to compare?"),
+      p("Tick drivers, choose what to measure, then compare.")),
     layout_columns(
-      col_widths = c(3, 6, 3),
-      card(card_header("1. Find drivers"),
-        textInput("q", "Name", placeholder = "e.g. Senna"),
-        textInput("team", "Team", placeholder = "e.g. Ferrari, Williams"),
-        selectizeInput("nat", "Nationality", sort(unique(na.omit(driver_list$nationality))), multiple = TRUE,
-                       options = list(plugins = list("remove_button"), placeholder = "Any")),
-        radioButtons("show", "Show", c("All drivers" = "all", "Race winners" = "winners",
-                                       "World champions" = "champions")),
-        sliderInput("years", "Seasons", yr[1], yr[2], value = yr, step = 1, sep = ""),
-        helpText("Lists drivers who raced in these seasons. The comparison also counts only these seasons.")
-      ),
-      card(card_header("2. Tick drivers ", tags$span(class = "text-muted", textOutput("pick_title", inline = TRUE)),
-                       actionLink("pick_all", "Tick all shown", class = "float-end")),
-           card_body(uiOutput("pick_list"), padding = 0)),
-      card(card_header("3. Compare"),
-        selectizeInput("drivers", "Selected drivers", driver_choices, multiple = TRUE,
-                       options = list(plugins = list("remove_button"),
-                                      placeholder = "Tick drivers in the list, or type a name")),
-        actionLink("clear", "Clear all"),
-        selectizeInput("stat", "Statistics", stat_choices, selected = "h2h", multiple = TRUE,
-                       options = list(plugins = list("remove_button"), placeholder = "Pick one or more statistics")),
-        actionButton("go", "Compare drivers", class = "btn-primary btn-lg w-100"),
-        helpText("Teammates = drivers entered by the same team in the same chassis in the same race, so ",
-                 "privateers in a customer car are not compared with the works team. Head-to-head counts one ",
-                 "comparison per teammate per race (a race in a three-car team counts twice). A retirement ",
-                 "counts as a loss; 'both cars finished' drops those races.")
-      )
+      col_widths = breakpoints(sm = 12, lg = c(8, 4)),
+      card(
+        card_body(fill = FALSE, class = "filters",
+          div(class = "search", textInput("q", NULL, placeholder = "Search drivers, e.g. Senna", width = "100%")),
+          div(class = "filter-row",
+            segmented("show", NULL, c("All" = "all", "Race winners" = "winners", "Champions" = "champions")),
+            more("More filters",
+              textInput("team", "Team", placeholder = "e.g. Ferrari, Williams"),
+              selectizeInput("nat", "Nationality", sort(unique(na.omit(driver_list$nationality))), multiple = TRUE,
+                             options = list(plugins = list("remove_button"), placeholder = "Any")))),
+          sliderInput("years", "Seasons", yr[1], yr[2], value = yr, step = 1, sep = "", width = "100%"),
+          helpText("Only drivers who raced in these seasons are listed, and only these seasons are counted.")),
+        card_body(fill = FALSE, padding = 0,
+          div(class = "list-head", textOutput("pick_title", inline = TRUE), actionLink("pick_all", "Tick all shown"))),
+        card_body(uiOutput("pick_list"), padding = 0, class = "driver-list")),
+      card(
+        card_body(
+          h2(class = "panel-title", "Your selection"),
+          selectizeInput("drivers", NULL, driver_choices, multiple = TRUE, width = "100%",
+                         options = list(plugins = list("remove_button"),
+                                        placeholder = "Tick drivers in the list, or type a name")),
+          actionLink("clear", "Clear all", class = "clear-link"),
+          selectizeInput("stat", "What to measure", stat_choices, selected = "h2h", multiple = TRUE, width = "100%",
+                         options = list(plugins = list("remove_button"), placeholder = "Pick one or more statistics")),
+          actionButton("go", "Compare drivers", class = "btn-primary btn-go w-100", disabled = TRUE),
+          more("How teammates are counted",
+            helpText("Teammates = drivers entered by the same team in the same chassis in the same race, so ",
+                     "privateers in a customer car are not compared with the works team. Head-to-head counts one ",
+                     "comparison per teammate per race (a race in a three-car team counts twice). A retirement ",
+                     "counts as a loss; 'both cars finished' drops those races."))))
     )
   ),
 
   nav_panel("Compare",
     card(card_header(textOutput("compare_title")), plotOutput("compare_plot", height = "auto")),
-    card(card_header("All statistics: rate (events / races)"), tableOutput("all_stats"))
+    card(card_header("Every statistic", tags$small("rate (events / races)")), tableOutput("all_stats"))
   ),
 
   nav_panel("Seasons",
     card(
-      radioButtons("season_x", "X axis", inline = TRUE,
-                   c("Calendar year" = "year", "Year of career (1 = debut season)" = "career_year")),
-      plotOutput("season_plot", height = "auto"))
+      card_header(class = "header-with-control", "Season by season",
+        segmented("season_x", NULL, c("Calendar year" = "year", "Year of career" = "career_year"))),
+      plotOutput("season_plot", height = "auto"),
+      helpText("Year of career: 1 = debut season, so careers from different eras line up."))
   ),
 
   nav_panel("Teammates",
@@ -107,25 +109,26 @@ ui <- page_navbar(
   nav_panel("Simulation",
     layout_sidebar(
       sidebar = sidebar(
-        width = 320,
+        title = "Settings", width = 330, bg = "#ffffff",
         helpText("Tests every driver selected on the Choose drivers page, on each statistic and the seasons chosen there."),
-        radioButtons("bench", "Compare each driver with",
-                     c("His teammates (Beta-Binomial)" = "teammates",
-                       "A fixed probability (Binomial)" = "fixed")),
+        choice_list("bench", "Compare each driver with",
+                    c("His teammates (Beta-Binomial)" = "teammates",
+                      "A fixed probability (Binomial)" = "fixed")),
         conditionalPanel("input.bench == 'fixed'",
           numericInput("p0", "Probability p0", 0.5, min = 0, max = 1, step = 0.01),
           helpText("0.5 = an equal teammate on head-to-head statistics.")),
         conditionalPanel("input.bench == 'teammates'",
-          radioButtons("mates", "Teammates to include", c("All teammates" = "all", "Only teammates with at least" = "min")),
+          choice_list("mates", "Teammates to include", c("All teammates" = "all", "Only teammates with at least" = "min")),
           conditionalPanel("input.mates == 'min'",
             numericInput("min_n", NULL, 20, min = 1, step = 1), helpText("races in the chosen seasons.")),
           helpText("Each driver is measured against his teammates in the chosen seasons. Every run ",
                    "picks a rate from the teammates' spread and simulates a career as long as the longest selected one.")),
-        numericInput("B", "Repetitions (B)", 10000, min = 1000, max = 50000, step = 1000),
-        numericInput("seed", "Seed", 2026),
-        actionButton("run", "Run simulation", class = "btn-primary")
+        layout_columns(col_widths = c(6, 6), gap = ".75rem",
+          numericInput("B", "Repetitions (B)", 10000, min = 1000, max = 50000, step = 1000),
+          numericInput("seed", "Seed", 2026)),
+        actionButton("run", "Run simulation", class = "btn-primary btn-go w-100")
       ),
-      navset_card_tab(
+      navset_card_pill(
         nav_panel("Benchmark",
           textOutput("sim_settings"),
           tableOutput("sim_table"),
@@ -143,7 +146,7 @@ ui <- page_navbar(
     )
   ),
   nav_spacer(),
-  nav_item(tags$a("Data: F1DB (CC BY 4.0)", href = "https://github.com/f1db/f1db", target = "_blank"))
+  nav_item(tags$a(class = "credit", "Data: F1DB (CC BY 4.0)", href = "https://github.com/f1db/f1db", target = "_blank"))
 )
 
 server <- function(input, output, session) {
@@ -162,6 +165,21 @@ server <- function(input, output, session) {
   panel_of <- function(s) factor(stat_label[s], stat_label[stats()])  # facet label, in the order picked
   # 50% reference line (equal teammates) for the head-to-head panels among the chosen statistics
   even_line <- function() tibble(panel = panel_of(intersect(stats(), teammate_stats)))
+  # One colour per driver, by display name and in selection order: the same in every chart and in the context bar
+  driver_cols <- function(ids) setNames(pal_for(length(ids)), driver_list$driver[match(ids, driver_list$driverId)])
+  sel_cols    <- reactive(driver_cols(sel()))
+
+  output$context <- renderUI({
+    ids <- input$drivers
+    if (!length(ids)) return(span(class = "ctx-empty", "No drivers selected yet."))
+    cols <- driver_cols(ids)
+    tagList(
+      lapply(seq_along(cols), function(i) span(class = "chip", style = paste0("--c:", cols[[i]]), names(cols)[i])),
+      span(class = "ctx-meta", sprintf("%d-%d", input$years[1], input$years[2])),
+      span(class = "ctx-meta", if (length(input$stat)) paste(stat_label[input$stat], collapse = ", ")
+                               else "No statistic chosen"))
+  })
+  observeEvent(input$edit, nav_select("nav", "Choose drivers"))
 
   # Choose drivers 
   # The "drivers" box holds the selection; the checklist mirrors it for the drivers currently listed.
@@ -179,9 +197,13 @@ server <- function(input, output, session) {
     d <- shown()
     if (nrow(d) == 0) return(div(class = "p-3", helpText("No drivers match these filters. Clear a filter or widen the seasons.")))
     years <- ifelse(d$first == d$last, d$first, sprintf("%d-%d", d$first, d$last))
+    feats <- ifelse(d$titles > 0, sprintf("%d× world champion", d$titles),
+                    ifelse(d$wins > 0, sprintf("%d win%s", d$wins, ifelse(d$wins == 1, "", "s")), ""))
     checkboxGroupInput("pick", NULL, width = "100%",
-      choiceNames = unname(Map(function(n, y) tagList(tags$strong(n), " ", tags$span(class = "text-muted", y)),
-                               d$driver, years)),
+      choiceNames = unname(Map(function(n, y, nat, f) tagList(
+        tags$span(class = "dn", n),
+        tags$span(class = "dm", tags$span(y), if (!is.na(nat)) tags$span(nat), if (nzchar(f)) tags$span(class = "feat", f))),
+        d$driver, years, d$nationality, feats)),
       choiceValues = d$driverId,
       selected = isolate(intersect(input$drivers, d$driverId)))
   })
@@ -201,6 +223,12 @@ server <- function(input, output, session) {
   })
   observeEvent(input$clear, set_drivers(character(0)))
   observeEvent(input$go, nav_select("nav", "Compare"))
+  # The button says what it will do, and waits until there is something to compare
+  observeEvent(input$drivers, {
+    n <- length(input$drivers)
+    updateActionButton(session, "go", disabled = n == 0,
+                       label = if (n == 0) "Compare drivers" else sprintf("Compare %d driver%s", n, if (n == 1) "" else "s"))
+  }, ignoreNULL = FALSE)
 
   # One row per (chosen statistic, selected driver), in the order picked
   stat_summary <- reactive({
@@ -223,9 +251,10 @@ server <- function(input, output, session) {
   output$compare_plot <- renderPlot({
     s <- stat_summary() %>%
       mutate(panel = panel_of(stat), driver = factor(driver, rev(unique(driver))))  # same driver order in every panel
-    ggplot(s, aes(rate, driver)) +
+    ggplot(s, aes(rate, driver, colour = driver)) +
       geom_vline(data = even_line(), aes(xintercept = 0.5), linetype = "dashed", colour = "#b5bac3") +
-      geom_pointrange(aes(xmin = lo, xmax = hi), colour = data_blue, linewidth = 0.9, size = 0.7) +
+      geom_pointrange(aes(xmin = lo, xmax = hi), linewidth = 0.9, size = 0.7) +
+      scale_colour_manual(values = sel_cols(), guide = "none") +
       geom_text(aes(x = hi, label = sprintf("%d/%d", x, n)), hjust = -0.2, size = 4, colour = ink2) +
       facet_wrap(~panel, ncol = min(2, length(stats())), scales = "free_x") +
       scale_x_continuous(labels = pct, expand = expansion(mult = c(0.02, 0.25))) +
@@ -258,8 +287,7 @@ server <- function(input, output, session) {
       group_by(driverId, driver, stat, year) %>%
       summarise_rate(conf) %>%
       left_join(select(driver_list, driverId, first), by = "driverId") %>%
-      mutate(career_year = year - first + 1, panel = panel_of(stat),
-             driver = factor(driver, unique(driver[order(match(driverId, sel()))])))  # colour follows selection order
+      mutate(career_year = year - first + 1, panel = panel_of(stat))
     validate(need(nrow(d) > 0, "No races count for the selected drivers, statistics and seasons."))
     ggplot(d, aes(.data[[input$season_x]], rate, colour = driver)) +
       geom_hline(data = even_line(), aes(yintercept = 0.5), linetype = "dashed", colour = "#b5bac3") +
@@ -267,7 +295,7 @@ server <- function(input, output, session) {
       geom_point(aes(size = n)) +
       facet_wrap(~panel, ncol = min(2, length(stats())), scales = "free_y") +
       scale_size_area(max_size = 5, name = "Races") +
-      driver_colours(nlevels(d$driver)) +
+      scale_colour_manual(values = sel_cols(), breaks = names(sel_cols())) +
       scale_y_continuous(labels = pct, limits = c(0, NA)) +
       labs(x = NULL, y = NULL, colour = NULL,
            caption = "Point size = races counted that season. One season is ~20 races, so season rates are noisy.")

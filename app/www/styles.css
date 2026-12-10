@@ -1,0 +1,194 @@
+/* F1 driver comparison: pit-wall calm. Paper-grey page, white panels, asphalt ink, timing-screen purple
+   for actions. The checkered flag is the one loud motif (brand mark + nav underline). */
+:root {
+  --paper: #f2f3f5;
+  --surface: #ffffff;
+  --ink: #15171c;
+  --ink-2: #5d6470;
+  --hair: #e2e4e8;
+  --row-hover: #f7f8fa;
+  --accent: #6b2ff2;
+  --accent-soft: rgba(107, 47, 242, .08);
+  --r-panel: 18px;
+  --r-ctl: 12px;
+  --condensed: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --checker: conic-gradient(var(--ink) 25%, #fff 0 50%, var(--ink) 0 75%, #fff 0) 0 0 / 8px 8px;
+}
+
+body { background: var(--paper); }
+h1, h2, .panel-title { font-family: var(--condensed); }
+
+/* Top bar */
+.navbar { border-bottom: 1px solid var(--hair); padding-top: 0; padding-bottom: 0; }
+.brand { display: inline-flex; align-items: center; gap: .6rem; font-family: var(--condensed); font-weight: 700;
+         font-size: 1.4rem; color: var(--ink); }
+.brand-flag { width: 20px; height: 20px; border-radius: 5px; border: 1.5px solid var(--ink);
+              background: conic-gradient(var(--ink) 25%, #fff 0 50%, var(--ink) 0 75%, #fff 0) 0 0 / 8.5px 8.5px; }
+.navbar-nav a[data-bs-toggle="tab"] { position: relative; font-family: var(--condensed); font-weight: 600; font-size: 1.1rem;
+                    color: var(--ink-2); padding: 1.1rem .9rem !important; }
+.navbar-nav a[data-bs-toggle="tab"]:hover, .navbar-nav a[data-bs-toggle="tab"]:focus-visible, .navbar-nav a[data-bs-toggle="tab"].active, .navbar-nav li.active > a { color: var(--ink); }
+
+/* Checkered-flag underline: wipes in on hover, stays on the open page */
+.navbar-nav a[data-bs-toggle="tab"]::after {
+  content: ""; position: absolute; left: .9rem; right: .9rem; bottom: 6px; height: 10px;
+  border: 1px solid var(--ink); background: var(--checker);
+  clip-path: inset(0 100% 0 0); transition: clip-path .3s cubic-bezier(.2, .7, .2, 1);
+}
+.navbar-nav a[data-bs-toggle="tab"]:hover::after, .navbar-nav a[data-bs-toggle="tab"]:focus-visible::after, .navbar-nav a[data-bs-toggle="tab"].active::after,
+.navbar-nav li.active > a::after {
+  clip-path: inset(0 0 0 0);
+}
+.navbar .credit { display: block; padding: 1.1rem .9rem; color: var(--ink-2); font-size: .85rem; text-decoration: none; }
+.navbar .credit:hover { color: var(--ink); text-decoration: underline; }
+
+/* Page title on the chooser */
+.page-title { margin: .25rem 0 .5rem; }
+.page-title h1 { font-weight: 700; font-size: clamp(1.9rem, 3vw, 2.5rem); line-height: 1.05; margin: 0; }
+.page-title p { color: var(--ink-2); margin: .3rem 0 0; font-size: 1.05rem; }
+
+/* Panels */
+.card, .bslib-sidebar-layout { border: 1px solid var(--hair); border-radius: var(--r-panel); box-shadow: none; }
+.card-header { background: none; border-bottom: 1px solid var(--hair); padding: 1rem 1.25rem;
+               font-family: var(--condensed); font-weight: 600; font-size: 1.3rem; }
+.card-header small { font-family: var(--bs-body-font-family); font-size: .85rem; font-weight: 400;
+                     color: var(--ink-2); margin-left: .5rem; }
+.header-with-control { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.panel-title { font-weight: 700; font-size: 1.6rem; margin: 0 0 .25rem; }
+.sidebar-title { font-family: var(--condensed); font-weight: 700; font-size: 1.4rem; }
+
+/* Controls */
+.control-label { font-weight: 600; font-size: .9rem; margin-bottom: .35rem; }
+.form-control, .selectize-input { border-radius: var(--r-ctl) !important; border-color: var(--hair); min-height: 44px; }
+.form-control:focus, .selectize-input.focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft) !important; }
+.help-block, .form-text { color: var(--ink-2); font-size: .85rem; }
+.form-group { margin-bottom: 1rem; }
+
+.search .form-group { margin-bottom: .75rem; }
+.search .form-control {
+  font-size: 1.1rem; min-height: 50px; padding-left: 2.75rem; border-color: transparent;
+  background: var(--paper) no-repeat 1rem center / 1.1rem
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235d6470' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+}
+.search .form-control:focus { background-color: var(--surface); }
+
+.filter-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem 1.5rem; margin-bottom: .75rem; }
+.filter-row .more { flex: 1; min-width: 220px; }
+
+/* Segmented control (radio buttons underneath) */
+.segmented .form-group { margin: 0; width: auto !important; }
+.segmented .shiny-options-group { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px;
+                                  background: var(--paper); border-radius: 999px; }
+.segmented .radio-inline { position: relative; margin: 0; padding: 0; cursor: pointer; }
+.segmented .radio-inline input { position: absolute; opacity: 0; pointer-events: none; margin: 0 !important; }
+.segmented .radio-inline span { display: block; padding: .4rem 1rem; border-radius: 999px; font-weight: 500;
+                                color: var(--ink-2); transition: background .15s, color .15s; }
+.segmented .radio-inline input:checked + span { background: var(--surface); color: var(--ink);
+                                                box-shadow: 0 1px 3px rgba(21, 23, 28, .14); }
+.segmented .radio-inline input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Grouped choice list (vertical radio buttons) */
+.choice-list .shiny-options-group { border: 1px solid var(--hair); border-radius: var(--r-ctl); overflow: hidden; }
+.choice-list .radio { margin: 0; border-bottom: 1px solid var(--hair); }
+.choice-list .radio:last-child { border-bottom: 0; }
+.choice-list .radio label { display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+                            width: 100%; padding: .7rem .9rem !important; cursor: pointer; }
+.choice-list .radio input { order: 2; flex: none; appearance: none; -webkit-appearance: none;
+                            position: static !important; margin: 0 !important; width: 1.1rem; height: 1.1rem;
+                            border: 0; border-radius: 0; background: none; }
+.choice-list .radio input:checked {
+  background: center / contain no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b2ff2' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 12.5 5 5L20 6.5'/%3E%3C/svg%3E");
+}
+.choice-list .radio:has(input:checked) { background: var(--accent-soft); }
+.choice-list .radio:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* Disclosure ("More filters", "How teammates are counted") */
+details.more > summary { display: inline-flex; align-items: center; gap: .5rem; padding: .45rem 0;
+                         color: var(--accent); font-weight: 500; cursor: pointer; list-style: none; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::before { content: ""; width: .45rem; height: .45rem; border-right: 2px solid;
+                                 border-bottom: 2px solid; transform: rotate(-45deg); transition: transform .15s; }
+details.more[open] > summary::before { transform: rotate(45deg); }
+details.more[open] > summary { margin-bottom: .5rem; }
+
+/* Driver list: big rows, round tick on the right */
+.list-head { display: flex; justify-content: space-between; align-items: baseline; padding: .6rem 1.25rem;
+             border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); color: var(--ink-2); font-size: .9rem; }
+.driver-list > .shiny-html-output > .p-3 { padding: 2rem 1.25rem !important; }
+#pick { margin: 0; }
+#pick .shiny-options-group { margin: 0; }
+#pick .checkbox { margin: 0; border-bottom: 1px solid var(--hair); }
+#pick .checkbox label { display: flex; align-items: center; gap: 1rem; width: 100%; padding: .7rem 1.25rem !important;
+                        cursor: pointer; }
+#pick .checkbox label > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#pick .checkbox:hover { background: var(--row-hover); }
+#pick .checkbox:has(input:checked) { background: var(--accent-soft); }
+#pick .dn { font-weight: 600; font-size: 1.05rem; }
+#pick .dm { display: flex; flex-wrap: wrap; gap: .1rem 1rem; color: var(--ink-2); font-size: .875rem; }
+#pick .feat { color: var(--accent); font-weight: 500; }
+#pick input[type="checkbox"] {
+  order: 2; flex: none; appearance: none; -webkit-appearance: none; position: static !important; margin: 0 !important;
+  width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 2px solid #c5c9d0; background: var(--surface);
+  cursor: pointer; transition: background-color .15s, border-color .15s;
+}
+#pick input[type="checkbox"]:checked {
+  border-color: var(--accent); animation: tick-pop .22s ease-out;
+  background: var(--accent) center / .95rem no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 12.5 5 5L20 6.5'/%3E%3C/svg%3E");
+}
+#pick input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@keyframes tick-pop { 50% { transform: scale(1.15); } }
+
+/* Selection panel */
+.selectize-control.multi .selectize-input > .item {
+  background: var(--accent-soft); color: var(--ink); border: 0; border-radius: 999px;
+  padding: .15rem .3rem .15rem .7rem; font-weight: 500;
+}
+.selectize-control.plugin-remove_button .item .remove { border-left: 0 !important; color: var(--ink-2);
+                                                         border-radius: 0 999px 999px 0; }
+.clear-link { display: inline-block; font-size: .875rem; margin: -.5rem 0 1rem; }
+.btn-go { font-family: var(--condensed); font-weight: 700; font-size: 1.3rem; letter-spacing: .01em;
+          border-radius: 14px; padding: .75rem 1rem; margin: .25rem 0 .75rem; }
+.btn-go:disabled { opacity: .35; }
+.btn-quiet { border: 1px solid var(--hair); background: var(--surface); border-radius: 999px; font-weight: 500;
+             padding: .35rem 1rem; }
+.btn-quiet:hover { border-color: var(--ink); }
+
+/* Context bar on the result pages */
+.context-bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem 1rem; flex-wrap: wrap;
+               padding: .9rem 0 .25rem; }
+.context { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.chip { display: inline-flex; align-items: center; gap: .45rem; padding: .25rem .8rem .25rem .55rem;
+        background: var(--surface); border: 1px solid var(--hair); border-radius: 999px; font-weight: 600; }
+.chip::before { content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: var(--c); }
+.ctx-meta { color: var(--ink-2); margin-left: .5rem; }
+.ctx-empty { color: var(--ink-2); }
+
+/* Sub-tabs inside the simulation card, as a segmented control */
+.card-header .nav-pills { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--paper);
+                          border-radius: 999px; }
+.card-header .nav-pills .nav-link { font-family: var(--bs-body-font-family); font-size: .95rem; font-weight: 500;
+                                    color: var(--ink-2); border-radius: 999px; padding: .35rem 1rem; }
+.card-header .nav-pills .nav-link.active { background: var(--surface); color: var(--ink);
+                                           box-shadow: 0 1px 3px rgba(21, 23, 28, .14); }
+
+/* Tables */
+.shiny-html-output:has(> table) { overflow-x: auto; }
+table.shiny-table { width: 100%; margin: 0; font-variant-numeric: tabular-nums; }
+table.shiny-table th { color: var(--ink-2); font-size: .8rem; font-weight: 600; white-space: nowrap;
+                       border-bottom: 1px solid var(--hair) !important; }
+table.shiny-table td { border-color: var(--hair); }
+table.shiny-table tbody tr:hover { background: var(--row-hover); }
+table.shiny-table td:first-child { font-weight: 500; }
+
+/* Empty and error states read as directions, not alarms */
+.shiny-output-error-validation { color: var(--ink-2); font-size: 1.05rem; padding: 2.5rem 1rem; text-align: center; }
+
+/* Small screens: the chooser stacks, so the list gets its own scroll */
+@media (max-width: 991.98px) {
+  .driver-list { max-height: 65vh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .navbar-nav a[data-bs-toggle="tab"]::after, #pick input[type="checkbox"], .segmented .radio-inline span { transition: none; }
+  #pick input[type="checkbox"]:checked { animation: none; }
+}
