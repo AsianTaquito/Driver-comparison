@@ -25,7 +25,7 @@ The app also needs readr, dplyr, tidyr, ggplot2 and stringi (all part of the tid
 
 The app opens on **Choose drivers**, whose choices apply to every tab:
 
-- **Driver list:** every driver, alphabetically, with the years he raced. Tick as many as you like. Filter by name, team (any team he raced for, matched on entrant or chassis maker), nationality, race winners or world champions; searches ignore accents. Drivers stay selected when a filter hides them. **Tick all shown** adds every listed driver once the list is down to 20 or fewer.
+- **Driver list:** every driver, alphabetically, with the years he raced. Tick as many as you like. Filter by race winners or world champions, team (any constructor he raced for; pick one or more) and nationality. To find a driver by name, type it in the selection box. Drivers stay selected when a filter hides them. **Tick all shown** adds every listed driver once the list is down to 20 or fewer.
 - **Selected drivers:** the current selection. Remove a driver with its ×, type a name to add one, or **Clear all**.
 - **Seasons:** the range of years to count. It also limits the list to drivers who raced in those seasons.
 - **Statistics:** one or more of the 12 below.
@@ -103,10 +103,10 @@ Two kinds of entry are left out of head-to-heads:
 
 The data is [F1DB](https://github.com/f1db/f1db), release `v2026.23.0` (CC BY 4.0). It runs from the 1950 British Grand Prix to the end of the 2026 season. F1DB is used because it records the entrant of every car, which is needed to find real teammates; many other F1 datasets only record the chassis maker.
 
-The five files the app reads are in [data/f1db/](data/f1db/). To update them:
+The six files the app reads are in [data/f1db/](data/f1db/). To update them:
 
 1. Download `f1db-csv.zip` from the [F1DB releases](https://github.com/f1db/f1db/releases).
-2. Copy these files into `data/f1db/`: `f1db-races-race-results.csv`, `f1db-seasons-entrants-drivers.csv`, `f1db-drivers.csv`, `f1db-races.csv` and `f1db-entrants.csv`.
+2. Copy these files into `data/f1db/`: `f1db-races-race-results.csv`, `f1db-seasons-entrants-drivers.csv`, `f1db-drivers.csv`, `f1db-races.csv`, `f1db-entrants.csv` and `f1db-constructors.csv`.
 3. Run `Rscript prep.R` from the `app/` folder (see below) and update its expected counts if the data has changed.
 
 ## Files
