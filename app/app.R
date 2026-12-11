@@ -108,14 +108,20 @@ ui <- page_navbar(
 
   nav_panel("Circuits",
     card(
-      card_header(class = "header-with-control", "Beating their teammate, circuit by circuit",
-        segmented("circ_set", NULL, c("Raced by all" = "shared", "All circuits" = "all"))),
-      plotOutput("circ_h2h_plot", height = "auto"),
-      tableOutput("circ_h2h_table")),
-    card(
-      card_header("Finishing positions at shared circuits", tags$small("against each other, not their teammates")),
-      plotOutput("circ_pos_plot", height = "auto"),
-      tableOutput("circ_pos_table"))
+      # One comparison at a time; the circuit switch applies to both
+      card_header(class = "header-with-control", "By circuit",
+        div(class = "header-switches",
+          segmented("circ_view", NULL, c("Beating their teammate" = "h2h", "Finishing positions" = "pos")),
+          segmented("circ_set", NULL, c("Raced by all" = "shared", "All circuits" = "all")))),
+      conditionalPanel("input.circ_view == 'h2h'",
+        helpText("How many times each driver finished ahead of his teammate at each circuit."),
+        plotOutput("circ_h2h_plot", height = "auto"),
+        more("Show the numbers", tableOutput("circ_h2h_table"))),
+      conditionalPanel("input.circ_view == 'pos'",
+        helpText("The drivers against each other, not their teammates: official finishing positions at each circuit. ",
+                 "They need not have raced each other."),
+        plotOutput("circ_pos_plot", height = "auto"),
+        more("Show the numbers", tableOutput("circ_pos_table"))))
   ),
   nav_spacer(),
   nav_item(tags$a(class = "credit", "Data: F1DB (CC BY 4.0)", href = "https://github.com/f1db/f1db", target = "_blank"))
@@ -339,7 +345,7 @@ server <- function(input, output, session) {
   output$circ_h2h_table <- renderTable(
     circ_h2h() %>% mutate(cell = sprintf("%d of %d (%.0f%%)", x, n, 100 * rate)) %>% circ_wide(), na = "-")
 
-  # 2. Against each other: official finishing positions at circuits every selected driver started at
+  # 2. Against each other: official finishing positions per circuit (Raced by all: circuits every driver started at)
   circ_pos <- reactive({
     ids <- sel()
     d <- starts %>%
@@ -348,9 +354,11 @@ server <- function(input, output, session) {
       group_by(circuit, driverId, driver) %>%
       summarise(n = n(), finishes = sum(!is.na(pos)),
                 best = if (any(!is.na(pos))) min(pos, na.rm = TRUE) else NA_real_,
-                avg  = mean(pos, na.rm = TRUE), .groups = "drop") %>%
-      keep_shared()
-    validate(need(nrow(d) > 0, "These drivers never started a race at the same circuit in the chosen seasons."))
+                avg  = mean(pos, na.rm = TRUE), .groups = "drop")
+    if (input$circ_set == "shared") d <- keep_shared(d)
+    validate(need(nrow(d) > 0, if (input$circ_set == "shared")
+      "These drivers never started a race at the same circuit in the chosen seasons. Switch to All circuits."
+      else "None of these drivers started a race in the chosen seasons."))
     by_races(d)
   })
   output$circ_pos_plot <- renderPlot({
@@ -368,6 +376,10 @@ server <- function(input, output, session) {
       mutate(cell = ifelse(finishes == 0, sprintf("no finish (%s)", plural(n, "start")),
                            sprintf("avg %.1f, best P%d (%s, %d DNF)", avg, as.integer(best), plural(n, "start"), n - finishes))) %>%
       circ_wide(), na = "-")
+  # The tables sit in closed fold-aways, which Shiny cannot see opening: render them even while hidden.
+  # (outputOptions only works after the output is defined, so this comes last.)
+  outputOptions(output, "circ_h2h_table", suspendWhenHidden = FALSE)
+  outputOptions(output, "circ_pos_table", suspendWhenHidden = FALSE)
 }
 
 shinyApp(ui, server)

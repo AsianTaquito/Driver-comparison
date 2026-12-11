@@ -52,6 +52,8 @@ h1, h2, .panel-title { font-family: var(--condensed); }
 .card-header small { font-family: var(--bs-body-font-family); font-size: .85rem; font-weight: 400;
                      color: var(--ink-2); margin-left: .5rem; }
 .header-with-control { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.header-switches { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.card-header .segmented span { font-family: var(--bs-body-font-family); font-size: .95rem; }
 .panel-title { font-weight: 700; font-size: 1.6rem; margin: 0 0 .25rem; }
 
 /* Controls */
