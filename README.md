@@ -39,7 +39,7 @@ Every interval is 95%.
 | Compare | Each driver's rate with its exact (Clopper-Pearson) interval, one panel per statistic; a table of all 12 statistics side by side, plus mean finishing gap to the teammate. |
 | Seasons | The chosen statistics (one panel each) season by season, by calendar year or by year of career (to compare careers from different eras). |
 | Teammates | The chosen statistics split by team and teammate. |
-| Circuits | One chosen statistic (pick it at the top of the tab) at every circuit, as a chart and a table, with circuits ordered by races. **Raced by all** (default) keeps only circuits where every selected driver raced; **All circuits** shows the rest too. |
+| Circuits | Two comparisons, each as a chart and a table, circuits ordered by races. **Beating their teammate:** at each circuit, how many times each driver finished ahead of his teammate, out of how many races ("5 of 8"); **Raced by all** (default) keeps only circuits where every selected driver had a teammate, **All circuits** shows the rest too. **Finishing positions at shared circuits:** the drivers against each other, not their teammates, at circuits every one of them started at (they need not have raced each other): average and best official finishing position, starts and DNFs (not classified: retired, disqualified or too far behind). The average counts classified finishes only. |
 
 Every rate is shown with its count (for example 78/208), so small samples are visible.
 
