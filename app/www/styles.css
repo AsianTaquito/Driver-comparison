@@ -171,15 +171,6 @@ details.more[open] > summary { margin-bottom: .5rem; }
 .ctx-meta { color: var(--ink-2); margin-left: .5rem; }
 .ctx-empty { color: var(--ink-2); }
 
-/* Circuits header: statistic menu + switch */
-.header-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.header-controls .form-group { margin: 0; width: auto !important; }
-.header-controls select { min-height: 38px; padding: .35rem 2.25rem .35rem 1rem; border-radius: 999px;
-                          border-color: var(--hair); font-family: var(--bs-body-font-family); font-size: .95rem;
-                          font-weight: 500; cursor: pointer; appearance: none; -webkit-appearance: none;
-                          background: var(--surface) no-repeat right .9rem center / .75rem
-                            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235d6470' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
-
 /* Tables */
 .shiny-html-output:has(> table) { overflow-x: auto; }
 table.shiny-table { width: 100%; margin: 0; font-variant-numeric: tabular-nums; }
