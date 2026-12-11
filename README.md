@@ -96,7 +96,7 @@ The seven files the app reads are in [data/f1db/](data/f1db/). To update them:
 ## Files
 
 - [app/app.R](app/app.R): the user interface, tables and charts.
-- [app/www/styles.css](app/www/styles.css): the look of the app. Fonts (Barlow, Barlow Condensed) load from Google Fonts; offline, the system font is used.
+- [app/styles.css](app/styles.css): the look of the app, read in when the app starts (restart the app after editing it). Fonts (Barlow, Barlow Condensed) load from Google Fonts; offline, the system font is used.
 - [app/prep.R](app/prep.R): loads the data and applies the definitions above, plus the statistics helpers. Run `Rscript prep.R` from the `app/` folder for a self-check. It checks one driver's counts against hand-verified values, checks that a 1950s works driver is never paired with a privateer in the same chassis, and checks that every race has a known circuit.
 
 ## Limitations
