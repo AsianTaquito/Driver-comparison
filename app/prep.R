@@ -164,6 +164,11 @@ driver_teams <- valid %>%
 race_circuit <- races %>%
   inner_join(select(circuits, circuitId = id, circuit = name), by = "circuitId") %>%
   select(raceId = id, circuit)
+# Every start with its official finishing position (NA = not classified: retired, disqualified or too far behind).
+# Non-qualifiers never started, so they are left out.
+starts <- valid %>%
+  filter(!positionText %in% c("DNQ", "DNPQ")) %>%
+  transmute(driverId, driver, raceId, year, pos = positionNumber)
 
 # Statistics helpers 
 exact_ci <- function(x, n, conf = 0.95) {

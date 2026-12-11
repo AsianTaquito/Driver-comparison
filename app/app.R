@@ -108,13 +108,14 @@ ui <- page_navbar(
 
   nav_panel("Circuits",
     card(
-      card_header(class = "header-with-control", "By circuit",
-        div(class = "header-controls",
-          tagAppendAttributes(selectInput("circ_stat", NULL, choices = NULL, selectize = FALSE),
-                              .cssSelector = "select", `aria-label` = "Statistic"),
-          segmented("circ_set", NULL, c("Raced by all" = "shared", "All circuits" = "all")))),
-      plotOutput("circ_plot", height = "auto")),
-    card(card_header("Circuit by circuit", tags$small("rate (events / races)")), tableOutput("circ_table"))
+      card_header(class = "header-with-control", "Beating their teammate, circuit by circuit",
+        segmented("circ_set", NULL, c("Raced by all" = "shared", "All circuits" = "all"))),
+      plotOutput("circ_h2h_plot", height = "auto"),
+      tableOutput("circ_h2h_table")),
+    card(
+      card_header("Finishing positions at shared circuits", tags$small("against each other, not their teammates")),
+      plotOutput("circ_pos_plot", height = "auto"),
+      tableOutput("circ_pos_table"))
   ),
   nav_spacer(),
   nav_item(tags$a(class = "credit", "Data: F1DB (CC BY 4.0)", href = "https://github.com/f1db/f1db", target = "_blank"))
@@ -289,56 +290,84 @@ server <- function(input, output, session) {
   })
 
   # Circuits
-  # The statistic menu offers the statistics chosen on the Choose drivers page, keeping the current pick if it is still there
-  observeEvent(input$stat, {
-    s   <- input$stat
-    cur <- isolate(input$circ_stat)
-    updateSelectInput(session, "circ_stat", choices = setNames(s, stat_label[s]),
-                      selected = if (isTruthy(cur) && cur %in% s) cur else s[1])
-  }, ignoreNULL = FALSE)
+  # Keep circuits where every driver in d has a row; order circuits by races (column n), most first
+  keep_shared <- function(d) {
+    k <- n_distinct(d$driverId)
+    d %>% group_by(circuit) %>% filter(n_distinct(driverId) == k) %>% ungroup()
+  }
+  by_races <- function(d) {
+    ord <- d %>% group_by(circuit) %>% summarise(n = sum(n)) %>% arrange(desc(n), circuit) %>% pull(circuit)
+    mutate(d, circuit = factor(circuit, ord))
+  }
+  circ_wide <- function(d) d %>%  # circuits down, drivers across, one text cell each
+    select(circuit, driver, cell) %>%
+    pivot_wider(names_from = driver, values_from = cell) %>%
+    arrange(circuit) %>%
+    mutate(circuit = as.character(circuit)) %>%
+    select(Circuit = circuit, any_of(names(sel_cols())))
+  circ_height <- function(r) function() {
+    k <- tryCatch(nlevels(r()$circuit), error = function(e) 0)  # 0 while a message is shown instead
+    if (k == 0) 1 else 160 + k * max(26, 10 * length(input$drivers))
+  }
+  dodge <- position_dodge(width = 0.6, orientation = "y")
+  plural <- function(n, word) sprintf("%d %s%s", n, word, ifelse(n == 1, "", "s"))
 
-  # One row per (circuit, driver): the driver's rate at that circuit, circuits ordered by races (most first)
-  circ <- reactive({
-    st <- input$circ_stat
-    validate(need(isTruthy(st) && st %in% stats(), "Pick a statistic on the Choose drivers page."))
-    d <- stat_obs() %>%
-      filter(stat == st) %>%
+  # 1. Beating the teammate: head-to-head wins per circuit (independent of the statistics picked)
+  circ_h2h <- reactive({
+    d <- sel_obs() %>%
+      filter(stat == "h2h") %>%
       inner_join(race_circuit, by = "raceId") %>%
       group_by(circuit, driverId, driver) %>%
       summarise_rate(conf)
-    if (input$circ_set == "shared") {
-      k <- n_distinct(d$driverId)  # drivers with any races on this statistic
-      d <- d %>% group_by(circuit) %>% filter(n_distinct(driverId) == k) %>% ungroup()
-    }
-    validate(need(nrow(d) > 0, "These drivers never raced at the same circuit in the chosen seasons. Switch to All circuits."))
-    ord <- d %>% group_by(circuit) %>% summarise(n = sum(n)) %>% arrange(desc(n), circuit) %>% pull(circuit)
-    mutate(d, circuit = factor(circuit, ord))
+    if (input$circ_set == "shared") d <- keep_shared(d)
+    validate(need(nrow(d) > 0, if (input$circ_set == "shared")
+      "No circuit where all these drivers raced against a teammate in the chosen seasons. Switch to All circuits."
+      else "None of these drivers raced against a teammate in the chosen seasons."))
+    by_races(d)
   })
-
-  output$circ_plot <- renderPlot({
-    d <- circ() %>% mutate(circuit = factor(circuit, rev(levels(circuit))))  # most-raced circuit at the top
+  output$circ_h2h_plot <- renderPlot({
+    d <- circ_h2h() %>% mutate(circuit = factor(circuit, rev(levels(circuit))))  # most-raced circuit at the top
     ggplot(d, aes(rate, circuit, colour = driver)) +
-      { if (input$circ_stat %in% teammate_stats) geom_vline(xintercept = 0.5, linetype = "dashed", colour = "#b5bac3") } +
-      geom_point(aes(size = n), position = position_dodge(width = 0.6, orientation = "y")) +
+      geom_vline(xintercept = 0.5, linetype = "dashed", colour = "#b5bac3") +
+      geom_point(aes(size = n), position = dodge) +
       scale_colour_manual(values = sel_cols(), breaks = names(sel_cols())) +
       scale_size_area(max_size = 5, name = "Races") +
-      scale_x_continuous(labels = pct, limits = c(0, NA)) +
-      labs(x = stat_label[[input$circ_stat]], y = NULL, colour = NULL,
-           caption = "Point size = races at that circuit. Most circuits see a driver only a handful of times, so these rates are noisy.")
-  }, height = function() {
-    k <- tryCatch(nlevels(circ()$circuit), error = function(e) 0)  # 0 while a message is shown instead
-    if (k == 0) 1 else 160 + k * max(26, 10 * length(input$drivers))
-  })
+      scale_x_continuous(labels = pct, limits = c(0, 1)) +
+      labs(x = "Share of races finished ahead of the teammate", y = NULL, colour = NULL,
+           caption = "Dashed line = level with the teammate. Point size = races against a teammate at that circuit.")
+  }, height = circ_height(circ_h2h))
+  output$circ_h2h_table <- renderTable(
+    circ_h2h() %>% mutate(cell = sprintf("%d of %d (%.0f%%)", x, n, 100 * rate)) %>% circ_wide(), na = "-")
 
-  output$circ_table <- renderTable({
-    d <- circ()
-    d %>%
-      transmute(Circuit = circuit, driver, cell = sprintf("%.1f%% (%d/%d)", 100 * rate, x, n)) %>%
-      pivot_wider(names_from = driver, values_from = cell) %>%
-      arrange(Circuit) %>%
-      mutate(Circuit = as.character(Circuit)) %>%
-      select(Circuit, any_of(names(sel_cols())))
-  }, na = "-")
+  # 2. Against each other: official finishing positions at circuits every selected driver started at
+  circ_pos <- reactive({
+    ids <- sel()
+    d <- starts %>%
+      filter(driverId %in% ids, year >= input$years[1], year <= input$years[2]) %>%
+      inner_join(race_circuit, by = "raceId") %>%
+      group_by(circuit, driverId, driver) %>%
+      summarise(n = n(), finishes = sum(!is.na(pos)),
+                best = if (any(!is.na(pos))) min(pos, na.rm = TRUE) else NA_real_,
+                avg  = mean(pos, na.rm = TRUE), .groups = "drop") %>%
+      keep_shared()
+    validate(need(nrow(d) > 0, "These drivers never started a race at the same circuit in the chosen seasons."))
+    by_races(d)
+  })
+  output$circ_pos_plot <- renderPlot({
+    d <- circ_pos() %>% filter(finishes > 0) %>% mutate(circuit = factor(circuit, rev(levels(circuit))))
+    ggplot(d, aes(avg, circuit, colour = driver)) +
+      geom_point(aes(size = finishes), position = dodge) +
+      scale_colour_manual(values = sel_cols(), breaks = names(sel_cols())) +
+      scale_size_area(max_size = 5, name = "Finishes") +
+      scale_x_continuous(limits = c(1, NA), breaks = scales::breaks_pretty()) +
+      labs(x = "Average finishing position (lower is better)", y = NULL, colour = NULL,
+           caption = "Average over classified finishes. Point size = classified finishes; retirements are counted in the table.")
+  }, height = circ_height(circ_pos))
+  output$circ_pos_table <- renderTable(
+    circ_pos() %>%
+      mutate(cell = ifelse(finishes == 0, sprintf("no finish (%s)", plural(n, "start")),
+                           sprintf("avg %.1f, best P%d (%s, %d DNF)", avg, as.integer(best), plural(n, "start"), n - finishes))) %>%
+      circ_wide(), na = "-")
 }
 
 shinyApp(ui, server)
