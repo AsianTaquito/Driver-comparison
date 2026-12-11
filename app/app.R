@@ -5,7 +5,7 @@ library(bslib)
 library(ggplot2)
 source("prep.R")
 
-# Design tokens (also in www/styles.css): paper-grey page, white panels, asphalt ink, timing-screen
+# Design tokens (also in styles.css): paper-grey page, white panels, asphalt ink, timing-screen
 # purple ("fastest") for actions and the observed mark; drivers keep one colour each, in selection order.
 ink <- "#15171c"; ink2 <- "#5d6470"; hair <- "#e2e4e8"; accent <- "#6b2ff2"
 series <- c("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647")
@@ -46,7 +46,7 @@ ui <- page_navbar(
                    "border-color" = hair),
   navbar_options = navbar_options(bg = "#ffffff", theme = "light", underline = FALSE),
   header = tagList(
-    tags$head(tags$link(rel = "stylesheet", href = "styles.css")),
+    tags$head(includeCSS("styles.css")),  # styles.css sits beside app.R, read in when the app starts
     # What the result pages are showing, with a way back to change it
     conditionalPanel("input.nav !== 'Choose drivers'", class = "context-bar",
       uiOutput("context", class = "context"),
