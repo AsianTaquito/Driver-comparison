@@ -53,15 +53,16 @@ more        <- function(summary, ...) tags$details(class = "more", tags$summary(
 pick_opts   <- function(placeholder) list(plugins = list("remove_button"), placeholder = placeholder, dropdownParent = "body")
 
 ui <- page_navbar(
-  title = tags$span(class = "brand", tags$span(class = "brand-flag"), "F1 driver comparison"),
+  title = tags$span(class = "brand", tags$span(class = "brand-mark"), "F1 driver comparison"),
   window_title = "F1 driver comparison",
   id = "nav",
   fillable = "Choose drivers",  # the chooser fits the window; result pages scroll like a document
-  theme = bs_theme(version = 5, bg = "#ffffff", fg = ink, primary = accent, secondary = ink2,
-                   base_font = font_google("Barlow", local = FALSE, wght = c(400, 500, 600)),
-                   heading_font = font_google("Barlow Condensed", local = FALSE, wght = c(600, 700)),
-                   "border-color" = hair),
-  navbar_options = navbar_options(bg = "#ffffff", theme = "light", underline = FALSE),
+  theme = bs_theme(version = 5, bg = C$bg, fg = C$text, primary = C$red, secondary = C$text2,
+                   base_font = font_google("Barlow", local = FALSE, wght = c(300, 400, 500)),
+                   heading_font = font_google("Barlow Condensed", local = FALSE, wght = c(300, 400, 500, 600, 700)),
+                   code_font = font_google("IBM Plex Mono", local = FALSE, wght = c(300, 400, 500, 600)),
+                   "border-color" = C$border, "enable-rounded" = FALSE, "font-size-base" = "0.8125rem"),
+  navbar_options = navbar_options(bg = C$bg2, theme = "dark", underline = FALSE),
   header = tagList(
     tags$head(includeCSS("styles.css")),  # styles.css sits beside app.R, read in when the app starts
     # What the result pages are showing, with a way back to change it
@@ -248,10 +249,10 @@ server <- function(input, output, session) {
     s <- stat_summary() %>%
       mutate(panel = panel_of(stat), driver = factor(driver, rev(unique(driver))))  # same driver order in every panel
     ggplot(s, aes(rate, driver, colour = driver)) +
-      geom_vline(data = even_line(), aes(xintercept = 0.5), linetype = "dashed", colour = "#b5bac3") +
+      geom_vline(data = even_line(), aes(xintercept = 0.5), linetype = "dashed", colour = C$text3) +
       geom_pointrange(aes(xmin = lo, xmax = hi), linewidth = 0.9, size = 0.7) +
       scale_colour_manual(values = sel_cols(), guide = "none") +
-      geom_text(aes(x = hi, label = sprintf("%d/%d", x, n)), hjust = -0.2, size = 4, colour = ink2) +
+      geom_text(aes(x = hi, label = sprintf("%d/%d", x, n)), hjust = -0.2, size = 3.6, colour = C$text2) +
       facet_wrap(~panel, ncol = min(2, length(stats())), scales = "free_x") +
       scale_x_continuous(labels = pct, expand = expansion(mult = c(0.02, 0.25))) +
       labs(x = NULL, y = NULL,
@@ -275,7 +276,7 @@ server <- function(input, output, session) {
     bind_rows(seasons, arrange(rates, Statistic) %>% mutate(Statistic = as.character(Statistic)), gaps) %>%
       pivot_wider(names_from = driver, values_from = cell) %>%
       select(Statistic, any_of(cols))
-  }, na = "-")
+  }, na = "\u2014")
 
   # Seasons 
   output$season_plot <- renderPlot({
@@ -286,7 +287,7 @@ server <- function(input, output, session) {
       mutate(career_year = year - first + 1, panel = panel_of(stat))
     validate(need(nrow(d) > 0, "No races count for the selected drivers, statistics and seasons."))
     ggplot(d, aes(.data[[input$season_x]], rate, colour = driver)) +
-      geom_hline(data = even_line(), aes(yintercept = 0.5), linetype = "dashed", colour = "#b5bac3") +
+      geom_hline(data = even_line(), aes(yintercept = 0.5), linetype = "dashed", colour = C$text3) +
       geom_line(linewidth = 0.8) +
       geom_point(aes(size = n)) +
       facet_wrap(~panel, ncol = min(2, length(stats())), scales = "free_y") +
@@ -310,7 +311,7 @@ server <- function(input, output, session) {
              CI = sprintf("%s to %s", fmt_pct(exact_ci(x, n, conf)$lo), fmt_pct(exact_ci(x, n, conf)$hi))) %>%
       arrange(match(driverId, sel()), first, Teammate, match(stat, stats())) %>%
       select(Driver, Team, Teammate, Seasons, Statistic, `Events / races`, Rate, CI)
-  })
+  }, na = "\u2014")
 
   # Circuits
   # Keep circuits where every driver in d has a row; order circuits by races (column n), most first
@@ -351,7 +352,7 @@ server <- function(input, output, session) {
   output$circ_h2h_plot <- renderPlot({
     d <- circ_h2h() %>% mutate(circuit = factor(circuit, rev(levels(circuit))))  # most-raced circuit at the top
     ggplot(d, aes(rate, circuit, colour = driver)) +
-      geom_vline(xintercept = 0.5, linetype = "dashed", colour = "#b5bac3") +
+      geom_vline(xintercept = 0.5, linetype = "dashed", colour = C$text3) +
       geom_point(aes(size = n), position = dodge) +
       scale_colour_manual(values = sel_cols(), breaks = names(sel_cols())) +
       scale_size_area(max_size = 5, name = "Races") +
@@ -360,7 +361,7 @@ server <- function(input, output, session) {
            caption = "Dashed line = level with the teammate. Point size = races against a teammate at that circuit.")
   }, height = circ_height(circ_h2h))
   output$circ_h2h_table <- renderTable(
-    circ_h2h() %>% mutate(cell = sprintf("%d of %d (%.0f%%)", x, n, 100 * rate)) %>% circ_wide(), na = "-")
+    circ_h2h() %>% mutate(cell = sprintf("%d of %d (%.0f%%)", x, n, 100 * rate)) %>% circ_wide(), na = "\u2014")
 
   # 2. Against each other: official finishing positions per circuit (Raced by all: circuits every driver started at)
   circ_pos <- reactive({
@@ -392,7 +393,7 @@ server <- function(input, output, session) {
     circ_pos() %>%
       mutate(cell = ifelse(finishes == 0, sprintf("no finish (%s)", plural(n, "start")),
                            sprintf("avg %.1f, best P%d (%s, %d DNF)", avg, as.integer(best), plural(n, "start"), n - finishes))) %>%
-      circ_wide(), na = "-")
+      circ_wide(), na = "\u2014")
   # The tables sit in closed fold-aways, which Shiny cannot see opening: render them even while hidden.
   # (outputOptions only works after the output is defined, so this comes last.)
   outputOptions(output, "circ_h2h_table", suspendWhenHidden = FALSE)
