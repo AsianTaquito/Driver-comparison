@@ -5,18 +5,35 @@ library(bslib)
 library(ggplot2)
 source("prep.R")
 
-# Design tokens (also in styles.css): paper-grey page, white panels, asphalt ink, timing-screen
-# purple ("fastest") for actions and the observed mark; drivers keep one colour each, in selection order.
-ink <- "#15171c"; ink2 <- "#5d6470"; hair <- "#e2e4e8"; accent <- "#6b2ff2"
-series <- c("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647")
-# ponytail: past 8 drivers fall back to ggplot's hue palette, which is not checked for colour blindness
-pal_for <- function(n) if (n <= length(series)) series[seq_len(n)] else scales::hue_pal()(n)
+# Design tokens: the Pitwall design language (DESIGN_LANGUAGE.md in the simwall repo); CSS copies live in styles.css.
+# Dark, sharp, hairline borders; red accent. Purple, green, yellow and red carry fixed meanings, so drivers
+# never wear them: each driver keeps one colour, in selection order.
+C <- list(
+  bg = "#0a0a0a", 
+  bg2 = "#111111", 
+  bg3 = "#181818", 
+  border = "#2a2a2a", 
+  border2 = "#333333",
+  text = "#e8e8e8", 
+  text2 = "#999999", 
+  text3 = "#555555", 
+  red = "#cc2200"
+)
+series <- c(
+  "#338ced", 
+  "#e76624", 
+  "#00a888"
+)  # blue, orange, aqua: pass every colour-blindness check on bg2
+# ponytail: drivers past the third get generated hues (not colour-blind checked); the first three keep theirs
+pal_for <- function(n) if (n <= 3) series[seq_len(n)] else c(series, scales::hue_pal(l = 60)(n - 3))
 
-theme_set(theme_minimal(base_size = 14) +
-            theme(text = element_text(colour = ink), axis.text = element_text(colour = ink2),
-                  plot.caption = element_text(colour = ink2, size = 11),
-                  panel.grid.major = element_line(colour = hair, linewidth = 0.4), panel.grid.minor = element_blank(),
-                  strip.text = element_text(face = "bold", size = 13, hjust = 0, colour = ink),
+theme_set(theme_minimal(base_size = 13) +
+            theme(text = element_text(colour = C$text2), axis.text = element_text(colour = C$text2),
+                  plot.background = element_rect(fill = C$bg2, colour = NA), panel.background = element_blank(),
+                  plot.caption = element_text(colour = C$text3, size = 10),
+                  panel.grid.major = element_line(colour = C$border, linewidth = 0.4), panel.grid.minor = element_blank(),
+                  strip.text = element_text(face = "bold", size = 12, hjust = 0, colour = C$text),
+                  legend.text = element_text(colour = C$text2), legend.title = element_text(colour = C$text3),
                   legend.position = "bottom", plot.title.position = "plot"))
 pct     <- scales::label_percent(accuracy = 0.1)
 fmt_pct <- function(x) ifelse(is.na(x), NA, sprintf("%.1f%%", 100 * x))
